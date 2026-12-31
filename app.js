@@ -625,14 +625,19 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     const [range, setRange] = useState(14);
 
     useEffect(() => {
+      let alive = true;
       (async () => {
         const from = new Date(); from.setDate(from.getDate() - 60);
-        const [o, p, i] = await Promise.all([
+        const load = () => Promise.all([
           db.orderRange(from.toISOString(), new Date(Date.now() + 86400000).toISOString()),
           db.products(), db.ingredients()
         ]);
+        let [o, p, i] = await load();
+        if (!o.length) { await new Promise(r => setTimeout(r, 700)); [o, p, i] = await load(); }
+        if (!alive) return;
         setOrders(o); setProducts(p); setIngs(i);
-      })();
+      })().catch(e => { console.error(e); if (alive) setOrders([]); });
+      return () => { alive = false; };
     }, []);
 
     const valid = (orders || []).filter(o => o.status !== 'cancelled');
