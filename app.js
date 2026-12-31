@@ -229,7 +229,11 @@ const T = {
   since: ['من', 'since'],
   all_staff: ['كل الفريق', 'All staff'],
   no_results: ['مفيش نتايج', 'No results'],
-  clear_filters: ['مسح الفلاتر', 'Clear filters']
+  clear_filters: ['مسح الفلاتر', 'Clear filters'],
+  refresh: ['تحديث', 'Refresh'],
+  sort: ['الترتيب', 'Sort'],
+  on_shift: ['على الوردية', 'On shift'],
+  view: ['عرض', 'View']
 };
 
 const LangCtx = createContext({ lang: 'ar', setLang: () => {}, dir: 'rtl' });
@@ -1032,25 +1036,1044 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     <//>`;
   }
 
-  /* ---- lightweight stubs replaced in later build steps ---- */
-  function makeStub(titleKey, icon) {
-    return function Stub() {
-      const { t } = useLang();
-      return html`<div className="page"><div className="card"><${EmptyState} icon=${icon} title=${t(titleKey)} sub=${t('loading')} /></div></div>`;
+})();
+/* CafeOS pages: orders + tables */
+(function () {
+  const html = window.html;
+  const { useState, useEffect, useMemo } = React;
+  const { Icon, Button, Field, Input, Select, Textarea, Badge, StatusBadge, Modal, EmptyState, PageSkeleton, toast, Tabs, SearchInput } = UI;
+  const { money, fmtNum, fmtTime, fmtDateTime, cls, todayISO, daysAgoISO } = APP;
+  const useLang = APP.useLang;
+  const useAuth = () => React.useContext(window.AuthCtx);
+
+  const TYPE_ICON = { dine_in: 'Armchair', takeaway: 'ShoppingBag', delivery: 'Bike' };
+
+  function Orders({ params }) {
+    const { t, lang } = useLang();
+    const [rows, setRows] = useState(null);
+    const [status, setStatus] = useState('all');
+    const [type, setType] = useState('all');
+    const [from, setFrom] = useState(daysAgoISO(6));
+    const [to, setTo] = useState(todayISO());
+    const [q, setQ] = useState('');
+    const [openId, setOpenId] = useState(params?.get('order') ? Number(params.get('order')) : null);
+
+    const load = async () => {
+      const data = await db.orders({ limit: 300, status, type, from, to, search: q || undefined });
+      setRows(data);
     };
+    useEffect(() => { load().catch(e => { console.error(e); setRows([]); }); }, [status, type, from, to]);
+
+    if (!rows) return html`<div className="page"><${PageSkeleton} /></div>`;
+    const counts = rows.reduce((a, o) => { a[o.status] = (a[o.status] || 0) + 1; return a; }, {});
+
+    return html`<div className="page">
+      <div className="row wrap" style=${{ gap: 10, marginBottom: 16 }}>
+        <div className="pill-toggle">
+          ${['all', 'pending', 'preparing', 'ready', 'completed', 'cancelled'].map(s => html`<button key=${s} className=${status === s ? 'on' : ''} onClick=${() => setStatus(s)}>
+            ${t(s)}${s !== 'all' && counts[s] ? html` <span style=${{ opacity: .7 }}>${counts[s]}</span>` : null}</button>`)}
+        </div>
+        <div style=${{ flex: 1 }} />
+        <select className="select" style=${{ width: 150 }} value=${type} onChange=${e => setType(e.target.value)}>
+          <option value="all">${t('all')}</option>${['dine_in', 'takeaway', 'delivery'].map(x => html`<option key=${x} value=${x}>${t(x)}</option>`)}
+        </select>
+        <input className="input" type="date" style=${{ width: 150 }} value=${from} onChange=${e => setFrom(e.target.value)} />
+        <input className="input" type="date" style=${{ width: 150 }} value=${to} onChange=${e => setTo(e.target.value)} />
+        <div style=${{ width: 220 }}><${SearchInput} value=${q} onChange=${v => setQ(v)} placeholder=${t('search')} /></div>
+        <${Button} variant="ghost" icon="RefreshCw" onClick=${() => load()}>${t('filter')}<//>
+      </div>
+
+      <div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('orders')}</div>
+          <div className="card-sub">${rows.length} ${t('orders_count')}</div></div></div>
+        ${rows.length ? html`<div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('order_no')}</th><th>${t('type')}</th><th>${t('customer')}</th><th>${t('items')}</th><th>${t('total')}</th><th>${t('payment')}</th><th>${t('status')}</th><th>${t('time')}</th></tr></thead>
+          <tbody>${rows.map(o => html`<tr key=${o.id} style=${{ cursor: 'pointer' }} onClick=${() => setOpenId(o.id)}>
+            <td className="cell-main num">#${o.order_number || o.id}</td>
+            <td><span className="row" style=${{ gap: 6 }}><${Icon} name=${TYPE_ICON[o.type]} size=${15} className="muted" /><span className="small">${t(o.type)}</span></span></td>
+            <td className="small">${o.customer_name || html`<span className="muted">${t('walk_in')}</span>`}</td>
+            <td className="muted small">${(o.order_items || []).length}</td>
+            <td className="num bold">${money(o.total, lang)}</td>
+            <td className="muted small">${o.payment_method ? t(o.payment_method) : '—'}</td>
+            <td><${StatusBadge} status=${o.status} t=${t} /></td>
+            <td className="muted small num">${fmtTime(o.created_at)}</td></tr>`)}</tbody>
+        </table></div>` : html`<${EmptyState} icon="ReceiptText" title=${t('no_orders')} sub=${t('no_data_sub')} />`}
+      </div>
+
+      ${openId ? html`<${OrderDetail} id=${openId} onClose=${() => setOpenId(null)} onChanged=${() => load()} />` : null}
+    </div>`;
+  }
+
+  function OrderDetail({ id, onClose, onChanged }) {
+    const { t, lang } = useLang();
+    const [o, setO] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { db.order(id).then(setO).catch(console.error); }, [id]);
+    async function move(status) {
+      setBusy(true);
+      try { await db.setStatus(id, status); toast(t('status_updated')); const fresh = await db.order(id); setO(fresh); onChanged && onChanged(); }
+      catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    if (!o) return html`<${Modal} open=${true} onClose=${onClose} title=${t('order_details')}><${PageSkeleton} /><//>`;
+    const next = { pending: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['completed', 'cancelled'], completed: [], cancelled: [] }[o.status] || [];
+    return html`<${Modal} open=${true} onClose=${onClose} title=${`${t('order_no')} #${o.order_number || o.id}`} size="lg"
+      footer=${html`
+        ${o.status === 'completed' ? html`<${Button} variant="ghost" icon="Printer" onClick=${() => window.print()}>${t('print')}<//>` : null}
+        ${next.map(s => html`<${Button} key=${s} variant=${s === 'cancelled' ? 'danger' : 'primary'} disabled=${busy} icon=${s === 'cancelled' ? 'X' : s === 'completed' ? 'Check' : 'ChefHat'} onClick=${() => move(s)}>${t(s)}<//>`)}
+      `}>
+      <div className="grid" style=${{ gridTemplateColumns: '1.3fr 1fr', gap: 18 }}>
+        <div>
+          <div className="row wrap" style=${{ gap: 8, marginBottom: 14 }}>
+            <${StatusBadge} status=${o.status} t=${t} />
+            <${Badge} tone="gray">${t(o.type)}<//>
+            ${o.cafe_tables?.label ? html`<${Badge} tone="caramel">${o.cafe_tables.label}<//>` : null}
+            <span className="muted small">${fmtDateTime(o.created_at, lang)}</span>
+          </div>
+          <table className="tbl" style=${{ fontSize: 13 }}>
+            <thead><tr><th>${t('items')}</th><th>${t('qty')}</th><th>${t('price')}</th><th>${t('total')}</th></tr></thead>
+            <tbody>${(o.order_items || []).map(it => html`<tr key=${it.id}>
+              <td className="cell-main">${it.name}${it.size ? html` <span className="tiny muted">· ${it.size}</span>` : null}
+                ${(it.extras || []).length ? html`<div className="tiny muted">+ ${(it.extras || []).map(e => lang === 'ar' ? e.name_ar : e.name_en).join('، ')}</div>` : null}</td>
+              <td className="num">${it.qty}</td><td className="num muted">${money(it.unit_price, lang)}</td>
+              <td className="num bold">${money(it.line_total, lang)}</td></tr>`)}</tbody>
+          </table>
+        </div>
+        <div className="card" style=${{ padding: 16, background: 'var(--cream-2)', border: 0, height: 'fit-content' }}>
+          <div className="between small"><span>${t('subtotal')}</span><span className="num">${money(o.subtotal, lang)}</span></div>
+          ${Number(o.discount_total) ? html`<div className="between small" style=${{ marginTop: 6 }}><span>${t('discount')}</span><span className="num">-${money(o.discount_total, lang)}</span></div>` : null}
+          <div className="between small" style=${{ marginTop: 6 }}><span>${t('tax')} ${o.tax_rate}%</span><span className="num">${money(o.tax_total, lang)}</span></div>
+          <div className="between" style=${{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--line)' }}><span className="bold">${t('total')}</span><span className="num bold" style=${{ fontSize: 18 }}>${money(o.total, lang)}</span></div>
+          <div className="between small" style=${{ marginTop: 8 }}><span>${t('payment')}</span><span>${o.payment_method ? t(o.payment_method) : '—'}</span></div>
+          ${o.customer_name ? html`<div className="between small" style=${{ marginTop: 6 }}><span>${t('customer')}</span><span>${o.customer_name}</span></div>` : null}
+          ${o.customer_phone ? html`<div className="between small" style=${{ marginTop: 6 }}><span>${t('phone')}</span><span className="num">${o.customer_phone}</span></div>` : null}
+          ${o.customer_address ? html`<div className="small" style=${{ marginTop: 6 }}><span className="muted">${t('address')}: </span>${o.customer_address}</div>` : null}
+          ${o.notes ? html`<div className="small" style=${{ marginTop: 8 }}><span className="muted">${t('notes')}: </span>${o.notes}</div>` : null}
+        </div>
+      </div>
+    <//>`;
+  }
+
+  function Tables() {
+    const { t, lang } = useLang();
+    const [tables, setTables] = useState(null);
+    const [orders, setOrders] = useState([]);
+    const [sel, setSel] = useState(null);
+    const [moveTo, setMoveTo] = useState('');
+
+    const load = async () => {
+      const [tb, os] = await Promise.all([db.tables(), db.orders({ limit: 60, status: 'pending' }), db.orders({ limit: 60, status: 'preparing' })]);
+      setTables(tb); setOrders(os);
+    };
+    useEffect(() => { load().catch(e => { console.error(e); setTables([]); }); }, []);
+    if (!tables) return html`<div className="page"><${PageSkeleton} /></div>`;
+
+    const openFor = (tb) => orders.filter(o => o.table_id === tb.id);
+    const counts = tables.reduce((a, x) => { a[x.status] = (a[x.status] || 0) + 1; return a; }, {});
+
+    async function setStatus(tb, status) {
+      try { await db.setTable(tb.id, status); await load(); toast(t('saved')); } catch (e) { toast(e.message, 'error'); }
+    }
+    async function moveOrder(orderId, targetId) {
+      try {
+        const { error } = await sb.from('orders').update({ table_id: Number(targetId) }).eq('id', orderId);
+        if (error) throw error;
+        await db.setTable(targetId, 'occupied');
+        await load(); setSel(null); toast(t('saved'));
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    return html`<div className="page">
+      <div className="row wrap" style=${{ gap: 12, marginBottom: 16 }}>
+        ${['available', 'occupied', 'reserved'].map(s => html`<span key=${s} className="row" style=${{ gap: 7 }}>
+          <span className="legend-dot" style=${{ width: 10, height: 10, borderRadius: 4, background: s === 'available' ? 'var(--green)' : s === 'occupied' ? 'var(--caramel)' : 'var(--blue)' }} />
+          <span className="small">${t(s)} · ${counts[s] || 0}</span></span>`)}
+        <div style=${{ flex: 1 }} />
+        <${Button} variant="ghost" icon="RefreshCw" onClick=${() => load()}>${t('refresh' in APP.T ? 'refresh' : 'filter')}<//>
+      </div>
+      <div className="card" style=${{ padding: 0, overflow: 'hidden' }}>
+        <div className="floor">
+          ${tables.map(tb => html`<div key=${tb.id} className=${`table-node ${tb.shape} ${tb.status}`}
+            style=${{ insetInlineStart: tb.x + '%', top: tb.y + '%', width: tb.shape === 'round' ? 84 : 96, height: tb.shape === 'round' ? 84 : 76 }}
+            onClick=${() => setSel(tb)}>
+            <div className="tlabel">${tb.label}</div>
+            <div className="tseats">${tb.seats} ${lang === 'ar' ? 'كرسي' : 'seats'}</div>
+            ${openFor(tb).length ? html`<div className="tiny" style=${{ fontWeight: 800 }}>${openFor(tb).length} ${t('orders_count')}</div>` : null}
+          </div>`)}
+        </div>
+      </div>
+
+      ${sel ? html`<${Modal} open=${true} onClose=${() => setSel(null)} title=${sel.label}
+        footer=${html`
+          <${Button} variant="ghost" onClick=${() => setSel(null)}>${t('close')}<//>
+          <${Button} variant="ghost" icon="CircleCheck" onClick=${() => { setStatus(sel, 'available'); setSel(null); }}>${t('table_free')}<//>
+          <${Button} icon="Plus" onClick=${() => { location.hash = '#/pos'; }}>${t('new_order')}<//>`}>
+        <div className="grid" style=${{ gap: 12 }}>
+          <div className="row" style=${{ gap: 8 }}><${StatusBadge} status=${sel.status} t=${t} />
+            <span className="muted small">${sel.seats} ${lang === 'ar' ? 'كرسي' : 'seats'} · ${sel.zone}</span></div>
+          ${openFor(sel).length ? html`<div>
+            <div className="label" style=${{ marginBottom: 8 }}>${t('orders')}</div>
+            ${openFor(sel).map(o => html`<div key=${o.id} className="between" style=${{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+              <span className="small bold">#${o.order_number || o.id} · ${money(o.total, lang)}</span>
+              <span className="row" style=${{ gap: 6 }}><${StatusBadge} status=${o.status} t=${t} />
+                <select className="select" style=${{ width: 120, padding: '4px 8px' }} value=${moveTo} onChange=${e => moveOrder(o.id, e.target.value)}>
+                  <option value="">${t('table')}…</option>
+                  ${tables.filter(x => x.id !== sel.id).map(x => html`<option key=${x.id} value=${x.id}>${x.label}</option>`)}
+                </select></span>
+            </div>`)}
+          </div>` : html`<${EmptyState} icon="Armchair" title=${t('no_orders')} />`}
+          <div className="row" style=${{ gap: 8 }}>
+            ${['available', 'occupied', 'reserved'].map(s => html`<button key=${s} className=${'cat-chip ' + (sel.status === s ? 'on' : '')} onClick=${() => { setStatus(sel, s); setSel({ ...sel, status: s }); }}>${t(s)}</button>`)}
+          </div>
+        </div>
+      <//>` : null}
+    </div>`;
   }
 
   window.Pages = window.Pages || {};
-  window.Pages.POS = POS;
-  window.Pages.Orders = makeStub('orders', 'ReceiptText');
-  window.Pages.Tables = makeStub('tables', 'Armchair');
-  window.Pages.Menu = makeStub('menu', 'CupSoda');
-  window.Pages.Inventory = makeStub('inventory', 'Boxes');
-  window.Pages.Staff = makeStub('staff', 'Users');
-  window.Pages.Reports = makeStub('reports', 'ChartLine');
-  window.Pages.Settings = makeStub('settings', 'Settings');
+  window.Pages.Orders = Orders;
+  window.Pages.Tables = Tables;
 })();
-/* admin pages loaded in later step */
+/* CafeOS pages: menu + product management */
+(function () {
+  const html = window.html;
+  const { useState, useEffect, useMemo, useRef } = React;
+  const { Icon, Button, Field, Input, Textarea, Select, Badge, Modal, EmptyState, PageSkeleton, toast, SearchInput, Tabs } = UI;
+  const { money, fmtNum, cls } = APP;
+  const useLang = APP.useLang;
+
+  const BLANK = { name_ar: '', name_en: '', description_ar: '', description_en: '', category_id: '', base_price: '', cost: '', image_url: '', active: true, available: true, has_sizes: false };
+
+  function Menu() {
+    const { t, lang } = useLang();
+    const [tab, setTab] = useState('products');
+    const [products, setProducts] = useState(null);
+    const [cats, setCats] = useState([]);
+    const [q, setQ] = useState('');
+    const [cat, setCat] = useState('all');
+    const [editing, setEditing] = useState(null);
+    const [confirm, setConfirm] = useState(null);
+    const [catModal, setCatModal] = useState(null);
+
+    const load = async () => {
+      const [p, c] = await Promise.all([db.products(), db.categories()]);
+      setProducts(p); setCats(c);
+    };
+    useEffect(() => { load().catch(e => { console.error(e); setProducts([]); }); }, []);
+    if (!products) return html`<div className="page"><${PageSkeleton} /></div>`;
+
+    const filtered = products.filter(p => (cat === 'all' || p.category_id === cat) && (!q || (p.name_ar + p.name_en).toLowerCase().includes(q.toLowerCase())));
+    const catName = (id) => { const c = cats.find(x => x.id === id); return c ? (lang === 'ar' ? c.name_ar : c.name_en) : '—'; };
+
+    async function remove(p) {
+      try { await db.deleteProduct(p.id); toast(t('saved')); setConfirm(null); await load(); }
+      catch (e) { toast(e.message, 'error'); }
+    }
+    async function toggle(p, field) {
+      try {
+        const { error } = await sb.from('products').update({ [field]: !p[field] }).eq('id', p.id);
+        if (error) throw error;
+        setProducts(ps => ps.map(x => x.id === p.id ? { ...x, [field]: !x[field] } : x));
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    return html`<div className="page">
+      <div className="row wrap" style=${{ gap: 10, marginBottom: 14 }}>
+        <div className="pill-toggle">
+          <button className=${tab === 'products' ? 'on' : ''} onClick=${() => setTab('products')}>${t('products')} ${products.length}</button>
+          <button className=${tab === 'categories' ? 'on' : ''} onClick=${() => setTab('categories')}>${t('categories')} ${cats.length}</button>
+        </div>
+        <div style=${{ flex: 1 }} />
+        ${tab === 'products' ? html`<div style=${{ width: 240 }}><${SearchInput} value=${q} onChange=${setQ} placeholder=${t('search')} /></div>` : null}
+        <${Button} icon="Plus" onClick=${() => setEditing(tab === 'products' ? { ...BLANK } : null)} style=${{ display: tab === 'products' ? '' : 'none' }}>${t('new_product')}<//>
+        ${tab === 'categories' ? html`<${Button} icon="Plus" onClick=${() => setCatModal({ name_ar: '', name_en: '', sort: cats.length + 1 })}>${t('add')}<//>` : null}
+      </div>
+
+      ${tab === 'products' ? html`
+        <div className="row wrap" style=${{ gap: 7, marginBottom: 14 }}>
+          <button className=${'cat-chip ' + (cat === 'all' ? 'on' : '')} onClick=${() => setCat('all')}>${t('all')}</button>
+          ${cats.map(c => html`<button key=${c.id} className=${'cat-chip ' + (cat === c.id ? 'on' : '')} onClick=${() => setCat(c.id)}>${lang === 'ar' ? c.name_ar : c.name_en}</button>`)}
+        </div>
+        <div className="card">
+          <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('products')}</div><div className="card-sub">${filtered.length} ${t('items_count')}</div></div></div>
+          ${filtered.length ? html`<div className="table-wrap"><table className="tbl">
+            <thead><tr><th></th><th>${t('name_ar')}</th><th>${t('category')}</th><th>${t('base_price')}</th><th>${t('cost')}</th><th>${t('sizes')}</th><th>${t('status')}</th><th></th></tr></thead>
+            <tbody>${filtered.map(p => html`<tr key=${p.id}>
+              <td style=${{ width: 56 }}><img src=${p.image_url || ''} alt="" style=${{ width: 42, height: 42, borderRadius: 10, objectFit: 'cover', background: 'var(--cream-2)' }} /></td>
+              <td><div className="cell-main">${lang === 'ar' ? p.name_ar : p.name_en}</div><div className="cell-sub">${lang === 'ar' ? p.name_en : p.name_ar}</div></td>
+              <td className="small muted">${catName(p.category_id)}</td>
+              <td className="num bold">${money(p.base_price, lang)}</td>
+              <td className="num muted small">${money(p.cost, lang)}</td>
+              <td className="small muted">${(p.product_sizes || []).map(s => s.name).join(' / ') || '—'}</td>
+              <td><div className="row" style=${{ gap: 5 }}>
+                <button className="btn btn-sm" style=${{ padding: '3px 9px', background: p.active ? 'var(--green-soft)' : 'var(--cream-2)', color: p.active ? 'var(--green)' : 'var(--ink-3)' }} onClick=${() => toggle(p, 'active')}>${p.active ? t('active') : t('inactive')}</button>
+                <button className="btn btn-sm" style=${{ padding: '3px 9px', background: p.available ? 'var(--caramel-soft)' : 'var(--cream-2)', color: p.available ? 'var(--caramel-2)' : 'var(--ink-3)' }} onClick=${() => toggle(p, 'available')}>${p.available ? t('available_now') : t('unavailable')}</button>
+              </div></td>
+              <td><div className="row" style=${{ gap: 6, justifyContent: 'flex-end' }}>
+                <button className="icon-btn" style=${{ width: 30, height: 30 }} onClick=${() => setEditing(p)}><${Icon} name="Pencil" size=${14} /></button>
+                <button className="icon-btn" style=${{ width: 30, height: 30, color: 'var(--red)' }} onClick=${() => setConfirm(p)}><${Icon} name="Trash2" size=${14} /></button>
+              </div></td></tr>`)}</tbody></table></div>` : html`<${EmptyState} icon="CupSoda" title=${t('no_results')} />`}
+        </div>` : html`
+        <div className="card">
+          <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('categories')}</div></div></div>
+          <div className="table-wrap"><table className="tbl">
+            <thead><tr><th>${t('name_ar')}</th><th>${t('name_en')}</th><th>${t('products')}</th><th></th></tr></thead>
+            <tbody>${cats.map(c => html`<tr key=${c.id}>
+              <td className="cell-main">${c.name_ar}</td><td className="muted small">${c.name_en}</td>
+              <td className="small">${products.filter(p => p.category_id === c.id).length}</td>
+              <td style=${{ textAlign: 'end' }}><button className="icon-btn" style=${{ width: 30, height: 30 }} onClick=${() => setCatModal(c)}><${Icon} name="Pencil" size=${14} /></button></td></tr>`)}</tbody>
+          </table></div>
+        </div>`}
+
+      ${editing ? html`<${ProductModal} product=${editing} cats=${cats} onClose=${() => setEditing(null)} onSaved=${async () => { setEditing(null); await load(); }} />` : null}
+      ${catModal ? html`<${CategoryModal} cat=${catModal} onClose=${() => setCatModal(null)} onSaved=${async () => { setCatModal(null); await load(); }} />` : null}
+      ${confirm ? html`<${Modal} open=${true} onClose=${() => setConfirm(null)} title=${t('confirm_delete')}
+        footer=${html`<${Button} variant="ghost" onClick=${() => setConfirm(null)}>${t('cancel')}<//><${Button} variant="danger" icon="Trash2" onClick=${() => remove(confirm)}>${t('delete')}<//>`}>
+        <div className="small">${confirm.name_ar}</div><//>` : null}
+    </div>`;
+  }
+
+  function ProductModal({ product, cats, onClose, onSaved }) {
+    const { t, lang } = useLang();
+    const [f, setF] = useState({
+      name_ar: product.name_ar || '', name_en: product.name_en || '', description_ar: product.description_ar || '',
+      description_en: product.description_en || '', category_id: product.category_id || (cats[0] && cats[0].id) || '',
+      base_price: product.base_price ?? '', cost: product.cost ?? '', image_url: product.image_url || '',
+      active: product.active !== false, available: product.available !== false, has_sizes: !!product.has_sizes
+    });
+    const [sizes, setSizes] = useState(product.product_sizes && product.product_sizes.length ? product.product_sizes.map(s => ({ ...s })) : []);
+    const [extras, setExtras] = useState(product.product_extras ? product.product_extras.map(e => ({ ...e })) : []);
+    const [busy, setBusy] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const fileRef = useRef(null);
+    const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+
+    async function upload(file) {
+      setUploading(true);
+      try {
+        const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.\-_]/g, '')}`;
+        const { error } = await sb.storage.from('product-images').upload(path, file, { upsert: true });
+        if (error) throw error;
+        const { data } = sb.storage.from('product-images').getPublicUrl(path);
+        set('image_url', data.publicUrl);
+        toast(t('saved'));
+      } catch (e) { toast(e.message, 'error'); }
+      setUploading(false);
+    }
+
+    async function save() {
+      if (!f.name_ar || !f.name_en || f.base_price === '') return toast(t('required'), 'error');
+      setBusy(true);
+      try {
+        const row = {
+          name_ar: f.name_ar, name_en: f.name_en, description_ar: f.description_ar, description_en: f.description_en,
+          category_id: Number(f.category_id) || null, base_price: Number(f.base_price), cost: Number(f.cost || 0),
+          image_url: f.image_url, active: f.active, available: f.available, has_sizes: f.has_sizes
+        };
+        let id = product.id;
+        if (id) { const { error } = await sb.from('products').update(row).eq('id', id); if (error) throw error; }
+        else { const { data, error } = await sb.from('products').insert(row).select('id').single(); if (error) throw error; id = data.id; }
+        await sb.from('product_sizes').delete().eq('product_id', id);
+        await sb.from('product_extras').delete().eq('product_id', id);
+        if (f.has_sizes && sizes.length) {
+          const { error } = await sb.from('product_sizes').insert(sizes.filter(s => s.name).map((s, i) => ({ product_id: id, name: s.name, price: Number(s.price || f.base_price), is_default: i === 1 || (!sizes[1] && i === 0) })));
+          if (error) throw error;
+        }
+        const ex = extras.filter(e => e.name_ar || e.name_en);
+        if (ex.length) {
+          const { error } = await sb.from('product_extras').insert(ex.map(e => ({ product_id: id, name_ar: e.name_ar || e.name_en, name_en: e.name_en || e.name_ar, price: Number(e.price || 0) })));
+          if (error) throw error;
+        }
+        toast(t('saved'));
+        onSaved();
+      } catch (e) { console.error(e); toast(e.message, 'error'); }
+      setBusy(false);
+    }
+
+    return html`<${Modal} open=${true} onClose=${onClose} title=${product.id ? t('edit_product') : t('new_product')} size="lg"
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} icon="Check" disabled=${busy} onClick=${save}>${busy ? t('saving') : t('save')}<//>`}>
+      <div className="grid" style=${{ gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <${Field} label=${t('name_ar')}><${Input} value=${f.name_ar} onInput=${e => set('name_ar', e.target.value)} /><//>
+        <${Field} label=${t('name_en')}><${Input} value=${f.name_en} onInput=${e => set('name_en', e.target.value)} /><//>
+        <${Field} label=${t('category')}><${Select} value=${f.category_id} onChange=${e => set('category_id', e.target.value)}>
+          ${cats.map(c => html`<option key=${c.id} value=${c.id}>${lang === 'ar' ? c.name_ar : c.name_en}</option>`)}<//></>
+        <div className="grid" style=${{ gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <${Field} label=${t('base_price')}><${Input} type="number" value=${f.base_price} onInput=${e => set('base_price', e.target.value)} /><//>
+          <${Field} label=${t('cost')}><${Input} type="number" value=${f.cost} onInput=${e => set('cost', e.target.value)} /><//>
+        </div>
+        <${Field} label=${t('desc_ar')}><${Textarea} value=${f.description_ar} onInput=${e => set('description_ar', e.target.value)} /><//>
+        <${Field} label=${t('desc_en')}><${Textarea} value=${f.description_en} onInput=${e => set('description_en', e.target.value)} /><//>
+        <div style=${{ gridColumn: '1 / -1' }}>
+          <div className="row" style=${{ gap: 12 }}>
+            ${f.image_url ? html`<img src=${f.image_url} alt="" style=${{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover' }} />` : html`<div style=${{ width: 64, height: 64, borderRadius: 12, background: 'var(--cream-2)', display: 'grid', placeItems: 'center' }}><${Icon} name="Image" size=${20} /></div>`}
+            <div style=${{ flex: 1 }}><${Field} label=${t('image')}><${Input} value=${f.image_url} onInput=${e => set('image_url', e.target.value)} placeholder="https://…" /><//></div>
+            <${Button} variant="ghost" icon="Upload" disabled=${uploading} onClick=${() => fileRef.current && fileRef.current.click()}>${uploading ? '…' : t('upload_image')}<//>
+            <input ref=${fileRef} type="file" accept="image/*" style=${{ display: 'none' }} onChange=${e => e.target.files[0] && upload(e.target.files[0])} />
+          </div>
+        </div>
+        <div style=${{ gridColumn: '1 / -1' }}>
+          <div className="between" style=${{ marginBottom: 8 }}>
+            <span className="label">${t('sizes')}</span>
+            <button className="btn btn-ghost btn-sm" onClick=${() => setSizes(s => [...s, { name: '', price: f.base_price }])}><${Icon} name="Plus" size=${13} />${t('add')}</button>
+          </div>
+          <div className="row wrap" style=${{ gap: 8 }}>
+            ${sizes.map((s, i) => html`<div key=${i} className="row" style=${{ gap: 6, background: 'var(--cream-2)', padding: '6px 8px', borderRadius: 10 }}>
+              <input className="input" style=${{ width: 56, padding: '4px 6px' }} value=${s.name} placeholder="S" onInput=${e => setSizes(x => x.map((y, j) => j === i ? { ...y, name: e.target.value } : y))} />
+              <input className="input" type="number" style=${{ width: 78, padding: '4px 6px' }} value=${s.price} onInput=${e => setSizes(x => x.map((y, j) => j === i ? { ...y, price: e.target.value } : y))} />
+              <button className="icon-btn" style=${{ width: 26, height: 26 }} onClick=${() => setSizes(x => x.filter((_, j) => j !== i))}><${Icon} name="X" size=${13} /></button>
+            </div>`)}
+          </div>
+        </div>
+        <div style=${{ gridColumn: '1 / -1' }}>
+          <div className="between" style=${{ marginBottom: 8 }}>
+            <span className="label">${t('extras')}</span>
+            <button className="btn btn-ghost btn-sm" onClick=${() => setExtras(x => [...x, { name_ar: '', name_en: '', price: 0 }])}><${Icon} name="Plus" size=${13} />${t('add')}</button>
+          </div>
+          <div className="grid" style=${{ gap: 6 }}>
+            ${extras.map((e, i) => html`<div key=${i} className="row" style=${{ gap: 6 }}>
+              <input className="input" style=${{ flex: 1 }} placeholder=${t('name_ar')} value=${e.name_ar} onInput=${ev => setExtras(x => x.map((y, j) => j === i ? { ...y, name_ar: ev.target.value } : y))} />
+              <input className="input" style=${{ flex: 1 }} placeholder=${t('name_en')} value=${e.name_en} onInput=${ev => setExtras(x => x.map((y, j) => j === i ? { ...y, name_en: ev.target.value } : y))} />
+              <input className="input" type="number" style=${{ width: 90 }} value=${e.price} onInput=${ev => setExtras(x => x.map((y, j) => j === i ? { ...y, price: ev.target.value } : y))} />
+              <button className="icon-btn" style=${{ width: 30, height: 30 }} onClick=${() => setExtras(x => x.filter((_, j) => j !== i))}><${Icon} name="X" size=${13} /></button>
+            </div>`)}
+          </div>
+        </div>
+        <div className="row" style=${{ gap: 16, gridColumn: '1 / -1' }}>
+          <label className="row" style=${{ gap: 7, cursor: 'pointer' }}><input type="checkbox" checked=${f.has_sizes} onChange=${e => set('has_sizes', e.target.checked)} /> <span className="small">${t('has_sizes')}</span></label>
+          <label className="row" style=${{ gap: 7, cursor: 'pointer' }}><input type="checkbox" checked=${f.active} onChange=${e => set('active', e.target.checked)} /> <span className="small">${t('active')}</span></label>
+          <label className="row" style=${{ gap: 7, cursor: 'pointer' }}><input type="checkbox" checked=${f.available} onChange=${e => set('available', e.target.checked)} /> <span className="small">${t('available_now')}</span></label>
+        </div>
+      </div>
+    <//>`;
+  }
+
+  function CategoryModal({ cat, onClose, onSaved }) {
+    const { t } = useLang();
+    const [f, setF] = useState({ name_ar: cat.name_ar || '', name_en: cat.name_en || '', sort: cat.sort || 1, icon: cat.icon || 'coffee' });
+    const [busy, setBusy] = useState(false);
+    async function save() {
+      if (!f.name_ar || !f.name_en) return toast(t('required'), 'error');
+      setBusy(true);
+      try {
+        const row = { name_ar: f.name_ar, name_en: f.name_en, sort: Number(f.sort), icon: f.icon };
+        const q = cat.id ? sb.from('categories').update(row).eq('id', cat.id) : sb.from('categories').insert(row);
+        const { error } = await q; if (error) throw error;
+        toast(t('saved')); onSaved();
+      } catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    return html`<${Modal} open=${true} onClose=${onClose} title=${t('categories')}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} disabled=${busy} onClick=${save}>${t('save')}<//>`}>
+      <div className="grid" style=${{ gap: 12 }}>
+        <${Field} label=${t('name_ar')}><${Input} value=${f.name_ar} onInput=${e => setF({ ...f, name_ar: e.target.value })} /><//>
+        <${Field} label=${t('name_en')}><${Input} value=${f.name_en} onInput=${e => setF({ ...f, name_en: e.target.value })} /><//>
+        <${Field} label=${t('sort' in APP.T ? 'sort' : 'all')}><${Input} type="number" value=${f.sort} onInput=${e => setF({ ...f, sort: e.target.value })} /><//>
+      </div>
+    <//>`;
+  }
+
+  window.Pages = window.Pages || {};
+  window.Pages.Menu = Menu;
+})();
+/* CafeOS pages: inventory */
+(function () {
+  const html = window.html;
+  const { useState, useEffect } = React;
+  const { Icon, Button, Field, Input, Textarea, Select, Badge, Modal, EmptyState, PageSkeleton, toast, Progress, SearchInput } = UI;
+  const { money, fmtNum, fmtDate, fmtDateTime, cls } = APP;
+  const useLang = APP.useLang;
+
+  function Inventory() {
+    const { t, lang } = useLang();
+    const [tab, setTab] = useState('ingredients');
+    const [ings, setIngs] = useState(null);
+    const [sups, setSups] = useState([]);
+    const [moves, setMoves] = useState([]);
+    const [purch, setPurch] = useState([]);
+    const [q, setQ] = useState('');
+    const [edit, setEdit] = useState(null);
+    const [move, setMove] = useState(null);
+    const [supEdit, setSupEdit] = useState(null);
+
+    const load = async () => {
+      const [i, s, m, p] = await Promise.all([db.ingredients(), db.suppliers(), db.movements(50), db.purchases()]);
+      setIngs(i); setSups(s); setMoves(m); setPurch(p);
+    };
+    useEffect(() => { load().catch(e => { console.error(e); setIngs([]); }); }, []);
+    if (!ings) return html`<div className="page"><${PageSkeleton} /></div>`;
+
+    const low = ings.filter(i => Number(i.stock) <= Number(i.reorder_level));
+    const filtered = ings.filter(i => !q || (i.name_ar + i.name_en).toLowerCase().includes(q.toLowerCase()));
+    const totalValue = ings.reduce((s, i) => s + Number(i.stock) * Number(i.cost_per_unit), 0);
+
+    const TABS = [
+      { id: 'ingredients', label: t('ingredients') },
+      { id: 'suppliers', label: t('suppliers') },
+      { id: 'movements', label: t('movements') },
+      { id: 'purchases', label: t('purchases') }
+    ];
+
+    return html`<div className="page">
+      <div className="grid" style=${{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+        <${UI.StatCard} label=${t('ingredients')} value=${fmtNum(ings.length)} icon="Boxes" foot=${`${low.length} ${t('low_stock_count')}`} />
+        <${UI.StatCard} label=${t('stock')} value=${money(totalValue, lang)} icon="Coins" foot=${t('per_period')} />
+        <${UI.StatCard} label=${t('low_stock')} value=${fmtNum(low.length)} icon="TriangleAlert" foot=${low.length ? low[0][lang === 'ar' ? 'name_ar' : 'name_en'] : t('all_good')} accent=${low.length ? '#B3402F' : undefined} />
+      </div>
+
+      <${UI.Tabs} tabs=${TABS} active=${tab} onChange=${setTab} />
+
+      ${tab === 'ingredients' ? html`<div className="card">
+        <div className="card-head">
+          <div style=${{ flex: 1 }}><div className="card-title">${t('ingredients')}</div><div className="card-sub">${filtered.length} ${t('items_count')}</div></div>
+          <div style=${{ width: 220 }}><${SearchInput} value=${q} onChange=${setQ} placeholder=${t('search')} /></div>
+          <${Button} icon="Plus" onClick=${() => setEdit({ name_ar: '', name_en: '', unit: 'kg', stock: 0, reorder_level: 0, cost_per_unit: 0, supplier_id: '' })}>${t('add')}<//>
+        </div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('name_ar')}</th><th>${t('stock')}</th><th>${t('reorder')}</th><th>${t('unit')}</th><th>${t('cost')}</th><th>${t('suppliers')}</th><th></th></tr></thead>
+          <tbody>${filtered.map(i => {
+            const ratio = Number(i.reorder_level) ? Number(i.stock) / Number(i.reorder_level) : 2;
+            const tone = Number(i.stock) <= 0 ? 'red' : ratio <= 1 ? 'amber' : 'green';
+            return html`<tr key=${i.id}>
+              <td><div className="cell-main">${lang === 'ar' ? i.name_ar : i.name_en}</div><div className="cell-sub">${lang === 'ar' ? i.name_en : i.name_ar}</div></td>
+              <td style=${{ minWidth: 130 }}><div className="row" style=${{ gap: 8 }}><span className="num bold">${fmtNum(i.stock, 1)}</span><${Badge} tone=${tone}>${Number(i.stock) <= Number(i.reorder_level) ? (lang === 'ar' ? 'قليل' : 'Low') : (lang === 'ar' ? 'متاح' : 'OK')}<//></div>
+                <div style=${{ marginTop: 5 }}><${Progress} value=${Math.min(Number(i.stock), Number(i.reorder_level) * 2)} max=${Number(i.reorder_level) * 2 || 1} color=${tone === 'red' ? 'var(--red)' : tone === 'amber' ? 'var(--amber)' : 'var(--green)'} /></div></td>
+              <td className="num muted small">${fmtNum(i.reorder_level, 1)}</td>
+              <td className="small muted">${i.unit}</td>
+              <td className="num small">${money(i.cost_per_unit, lang)}</td>
+              <td className="small muted">${i.suppliers?.name || '—'}</td>
+              <td><div className="row" style=${{ gap: 6, justifyContent: 'flex-end' }}>
+                <button className="btn btn-ghost btn-sm" onClick=${() => setMove({ ingredient_id: i.id, type: 'purchase', qty: '', note: '' })}><${Icon} name="Plus" size=${13} />${t('stock_in')}</button>
+                <button className="icon-btn" style=${{ width: 30, height: 30 }} onClick=${() => setEdit(i)}><${Icon} name="Pencil" size=${14} /></button>
+              </div></td></tr>`;
+          })}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${tab === 'suppliers' ? html`<div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('suppliers')}</div></div>
+          <${Button} icon="Plus" onClick=${() => setSupEdit({ name: '', contact: '', phone: '', email: '', notes: '' })}>${t('add')}<//></div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('name_ar')}</th><th>${t('phone')}</th><th>${t('email')}</th><th></th></tr></thead>
+          <tbody>${sups.map(s => html`<tr key=${s.id}>
+            <td><div className="cell-main">${s.name}</div><div className="cell-sub">${s.contact || ''}</div></td>
+            <td className="num small">${s.phone || '—'}</td><td className="small muted">${s.email || '—'}</td>
+            <td style=${{ textAlign: 'end' }}><button className="icon-btn" style=${{ width: 30, height: 30 }} onClick=${() => setSupEdit(s)}><${Icon} name="Pencil" size=${14} /></button></td></tr>`)}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${tab === 'movements' ? html`<div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('movements')}</div><div className="card-sub">${t('last_30')}</div></div></div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('name_ar')}</th><th>${t('type')}</th><th>${t('qty')}</th><th>${t('notes')}</th><th>${t('time')}</th></tr></thead>
+          <tbody>${moves.map(m => html`<tr key=${m.id}>
+            <td className="cell-main">${m.ingredients ? (lang === 'ar' ? m.ingredients.name_ar : m.ingredients.name_en) : '—'}</td>
+            <td><${Badge} tone=${m.type === 'purchase' ? 'green' : m.type === 'waste' ? 'red' : m.type === 'usage' ? 'blue' : 'gray'}>${t(m.type === 'purchase' ? 'stock_in' : m.type === 'usage' ? 'stock_out' : m.type)}<//></td>
+            <td className=${'num bold ' + (Number(m.qty) < 0 ? '' : '')} style=${{ color: Number(m.qty) < 0 ? 'var(--red)' : 'var(--green)' }}>${Number(m.qty) > 0 ? '+' : ''}${fmtNum(m.qty, 2)}</td>
+            <td className="small muted">${m.note || '—'}</td>
+            <td className="small muted num">${fmtDateTime(m.created_at, lang)}</td></tr>`)}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${tab === 'purchases' ? html`<div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('purchases')}</div></div></div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('suppliers')}</th><th>${t('total')}</th><th>${t('notes')}</th><th>${t('time')}</th></tr></thead>
+          <tbody>${purch.map(p => html`<tr key=${p.id}>
+            <td className="cell-main">${p.suppliers?.name || '—'}</td><td className="num bold">${money(p.total, lang)}</td>
+            <td className="small muted">${p.note || '—'}</td><td className="small muted num">${fmtDate(p.created_at, lang)}</td></tr>`)}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${edit ? html`<${IngredientModal} ing=${edit} sups=${sups} onClose=${() => setEdit(null)} onSaved=${async () => { setEdit(null); await load(); }} />` : null}
+      ${move ? html`<${MovementModal} mv=${move} ings=${ings} onClose=${() => setMove(null)} onSaved=${async () => { setMove(null); await load(); }} />` : null}
+      ${supEdit ? html`<${SupplierModal} sup=${supEdit} onClose=${() => setSupEdit(null)} onSaved=${async () => { setSupEdit(null); await load(); }} />` : null}
+    </div>`;
+  }
+
+  function IngredientModal({ ing, sups, onClose, onSaved }) {
+    const { t } = useLang();
+    const [f, setF] = useState({ ...ing, supplier_id: ing.supplier_id || '' });
+    const [busy, setBusy] = useState(false);
+    async function save() {
+      if (!f.name_ar || !f.name_en) return toast(t('required'), 'error');
+      setBusy(true);
+      try {
+        await db.saveIngredient({
+          id: f.id, name_ar: f.name_ar, name_en: f.name_en, unit: f.unit, stock: Number(f.stock || 0),
+          reorder_level: Number(f.reorder_level || 0), cost_per_unit: Number(f.cost_per_unit || 0),
+          supplier_id: Number(f.supplier_id) || null
+        });
+        toast(t('saved')); onSaved();
+      } catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    return html`<${Modal} open=${true} onClose=${onClose} title=${ing.id ? t('edit') : t('add')}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} disabled=${busy} onClick=${save}>${t('save')}<//>`}>
+      <div className="grid" style=${{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <${Field} label=${t('name_ar')}><${Input} value=${f.name_ar} onInput=${e => setF({ ...f, name_ar: e.target.value })} /><//>
+        <${Field} label=${t('name_en')}><${Input} value=${f.name_en} onInput=${e => setF({ ...f, name_en: e.target.value })} /><//>
+        <${Field} label=${t('stock')}><${Input} type="number" value=${f.stock} onInput=${e => setF({ ...f, stock: e.target.value })} /><//>
+        <${Field} label=${t('reorder')}><${Input} type="number" value=${f.reorder_level} onInput=${e => setF({ ...f, reorder_level: e.target.value })} /><//>
+        <${Field} label=${t('unit')}><${Input} value=${f.unit} onInput=${e => setF({ ...f, unit: e.target.value })} /><//>
+        <${Field} label=${t('cost')}><${Input} type="number" value=${f.cost_per_unit} onInput=${e => setF({ ...f, cost_per_unit: e.target.value })} /><//>
+        <div style=${{ gridColumn: '1 / -1' }}><${Field} label=${t('suppliers')}><${Select} value=${f.supplier_id} onChange=${e => setF({ ...f, supplier_id: e.target.value })}>
+          <option value="">—</option>${sups.map(s => html`<option key=${s.id} value=${s.id}>${s.name}</option>`)}<//></></div>
+      </div>
+    <//>`;
+  }
+
+  function MovementModal({ mv, ings, onClose, onSaved }) {
+    const { t } = useLang();
+    const [f, setF] = useState(mv);
+    const [busy, setBusy] = useState(false);
+    const ing = ings.find(i => i.id === f.ingredient_id);
+    async function save() {
+      if (!Number(f.qty)) return toast(t('required'), 'error');
+      setBusy(true);
+      try { await db.addMovement({ ingredient_id: Number(f.ingredient_id), type: f.type, qty: Number(f.qty), note: f.note || null }); toast(t('saved')); onSaved(); }
+      catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    return html`<${Modal} open=${true} onClose=${onClose} title=${t('stock_in')}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} disabled=${busy} onClick=${save}>${t('save')}<//>`}>
+      <div className="grid" style=${{ gap: 12 }}>
+        <${Field} label=${t('ingredients')}><${Select} value=${f.ingredient_id} onChange=${e => setF({ ...f, ingredient_id: Number(e.target.value) })}>
+          ${ings.map(i => html`<option key=${i.id} value=${i.id}>${i.name_ar} · ${fmtNum(i.stock, 1)} ${i.unit}</option>`)}<//></>
+        <${Field} label=${t('type')}><${Select} value=${f.type} onChange=${e => setF({ ...f, type: e.target.value })}>
+          <option value="purchase">${t('stock_in')}</option><option value="usage">${t('stock_out')}</option>
+          <option value="waste">${t('waste')}</option><option value="adjustment">${t('edit')}</option><//></>
+        <${Field} label=${`${t('qty')} ${ing ? '(' + ing.unit + ')' : ''}`}><${Input} type="number" value=${f.qty} onInput=${e => setF({ ...f, qty: e.target.value })} /><//>
+        <${Field} label=${t('notes')}><${Input} value=${f.note} onInput=${e => setF({ ...f, note: e.target.value })} /><//>
+      </div>
+    <//>`;
+  }
+
+  function SupplierModal({ sup, onClose, onSaved }) {
+    const { t } = useLang();
+    const [f, setF] = useState(sup);
+    const [busy, setBusy] = useState(false);
+    async function save() {
+      if (!f.name) return toast(t('required'), 'error');
+      setBusy(true);
+      try {
+        const row = { name: f.name, contact: f.contact, phone: f.phone, email: f.email, notes: f.notes };
+        const q = f.id ? sb.from('suppliers').update(row).eq('id', f.id) : sb.from('suppliers').insert(row);
+        const { error } = await q; if (error) throw error;
+        toast(t('saved')); onSaved();
+      } catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    return html`<${Modal} open=${true} onClose=${onClose} title=${t('suppliers')}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} disabled=${busy} onClick=${save}>${t('save')}<//>`}>
+      <div className="grid" style=${{ gap: 12 }}>
+        <${Field} label=${t('name_ar')}><${Input} value=${f.name} onInput=${e => setF({ ...f, name: e.target.value })} /><//>
+        <${Field} label=${t('customer')}><${Input} value=${f.contact} onInput=${e => setF({ ...f, contact: e.target.value })} /><//>
+        <${Field} label=${t('phone')}><${Input} value=${f.phone} onInput=${e => setF({ ...f, phone: e.target.value })} /><//>
+        <${Field} label=${t('email')}><${Input} value=${f.email} onInput=${e => setF({ ...f, email: e.target.value })} /><//>
+      </div>
+    <//>`;
+  }
+
+  window.Pages = window.Pages || {};
+  window.Pages.Inventory = Inventory;
+})();
+/* CafeOS pages: staff, reports, settings */
+(function () {
+  const html = window.html;
+  const { useState, useEffect, useMemo } = React;
+  const { Icon, Button, Field, Input, Textarea, Select, Badge, Modal, EmptyState, PageSkeleton, toast, StatCard, AreaChart, BarChart, DonutChart, Progress, Tabs, StatusBadge } = UI;
+  const { money, fmtNum, fmtDate, fmtTime, fmtDateTime, pct, cls, todayISO, daysAgoISO, startOfDay, shortMoney } = APP;
+  const useLang = APP.useLang;
+  const useAuth = () => React.useContext(window.AuthCtx);
+
+  /* ---------------- STAFF ---------------- */
+  function Staff() {
+    const { t, lang } = useLang();
+    const { profile } = useAuth();
+    const [tab, setTab] = useState('employees');
+    const [staff, setStaff] = useState(null);
+    const [att, setAtt] = useState([]);
+    const [shifts, setShifts] = useState([]);
+    const [logs, setLogs] = useState([]);
+    const [add, setAdd] = useState(null);
+    const [shiftModal, setShiftModal] = useState(null);
+
+    const load = async () => {
+      const [s, a, sh, l] = await Promise.all([db.staff(), db.attendance(), db.shifts(), db.logs(30)]);
+      setStaff(s); setAtt(a); setShifts(sh); setLogs(l);
+    };
+    useEffect(() => { load().catch(e => { console.error(e); setStaff([]); }); }, []);
+    if (!staff) return html`<div className="page"><${PageSkeleton} /></div>`;
+
+    const isManager = ['admin', 'manager'].includes(profile?.role);
+    const todayRec = (id) => att.find(a => a.profile_id === id && a.work_date === todayISO());
+
+    async function setRole(p, role) {
+      try { const { error } = await sb.from('profiles').update({ role }).eq('id', p.id); if (error) throw error; toast(t('saved')); load(); }
+      catch (e) { toast(e.message, 'error'); }
+    }
+    async function clock(p, type) {
+      try {
+        const rec = todayRec(p.id);
+        if (type === 'in') {
+          if (rec) return toast(t('saved'));
+          const { error } = await sb.from('attendance').insert({ profile_id: p.id, work_date: todayISO(), clock_in: new Date().toISOString() });
+          if (error) throw error;
+        } else {
+          if (!rec) return toast(t('no_data'), 'error');
+          const { error } = await sb.from('attendance').update({ clock_out: new Date().toISOString() }).eq('id', rec.id);
+          if (error) throw error;
+        }
+        toast(t('saved')); load();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    const TABS = [
+      { id: 'employees', label: t('employees') },
+      { id: 'attendance', label: t('attendance') },
+      { id: 'shifts', label: t('shifts') },
+      { id: 'activity', label: t('activity') }
+    ];
+
+    return html`<div className="page">
+      <div className="row wrap" style=${{ gap: 10, marginBottom: 14 }}>
+        <div style=${{ flex: 1 }} />
+        ${isManager ? html`<${Button} icon="UserPlus" onClick=${() => setAdd({ full_name: '', role: 'cashier', phone: '', email: '' })}>${t('add_employee')}<//>` : null}
+      </div>
+      <${Tabs} tabs=${TABS} active=${tab} onChange=${setTab} />
+
+      ${tab === 'employees' ? html`<div className="grid" style=${{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
+        ${staff.map(p => html`<div key=${p.id} className="card card-pad">
+          <div className="row" style=${{ gap: 12 }}>
+            <div className="avatar" style=${{ width: 44, height: 44, background: 'linear-gradient(145deg,#C07A3A,#A8652B)', color: '#fff', fontSize: 16 }}>${(p.email || p.full_name).slice(0, 1).toUpperCase()}</div>
+            <div style=${{ flex: 1, minWidth: 0 }}>
+              <div className="cell-main">${p.full_name}</div>
+              <div className="cell-sub">${p.email || '—'}</div>
+            </div>
+            <${Badge} tone=${p.active ? 'green' : 'gray'} dot>${p.active ? t('active') : t('inactive')}<//>
+          </div>
+          <div className="row" style=${{ gap: 8, marginTop: 14 }}>
+            <select className="select" style=${{ flex: 1, padding: '7px 10px' }} value=${p.role} onChange=${e => setRole(p, e.target.value)} disabled=${!isManager}>
+              ${['admin', 'manager', 'cashier', 'barista'].map(r => html`<option key=${r} value=${r}>${t(r)}</option>`)}
+            </select>
+            <span className="tiny muted num">${p.phone || ''}</span>
+          </div>
+          <div className="row" style=${{ gap: 8, marginTop: 10 }}>
+            ${todayRec(p.id) ? html`<${Badge} tone="green">${t('clock_in')} ${fmtTime(todayRec(p.id).clock_in)}<//>` : html`<${Badge} tone="gray">${t('no_data')}<//>`}
+            <div style=${{ flex: 1 }} />
+            <button className="btn btn-ghost btn-sm" onClick=${() => clock(p, 'in')}>${t('clock_in')}</button>
+            <button className="btn btn-ghost btn-sm" onClick=${() => clock(p, 'out')}>${t('clock_out')}</button>
+          </div>
+        </div>`)}
+      </div>` : null}
+
+      ${tab === 'attendance' ? html`<div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('attendance')}</div></div></div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('employees')}</th><th>${t('role')}</th><th>${t('clock_in')}</th><th>${t('clock_out')}</th><th>${t('time')}</th></tr></thead>
+          <tbody>${att.map(a => html`<tr key=${a.id}>
+            <td className="cell-main">${a.profiles?.full_name || '—'}</td>
+            <td className="small muted">${a.profiles ? t(a.profiles.role) : '—'}</td>
+            <td className="num small">${a.clock_in ? fmtTime(a.clock_in) : '—'}</td>
+            <td className="num small">${a.clock_out ? fmtTime(a.clock_out) : html`<span className="muted">—</span>`}</td>
+            <td className="small muted num">${fmtDate(a.work_date + 'T12:00:00', lang)}</td></tr>`)}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${tab === 'shifts' ? html`<div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('shifts')}</div></div>
+          ${isManager ? html`<${Button} icon="Plus" onClick=${() => setShiftModal({ profile_id: staff[0]?.id, day: todayISO(), start: '08:00', end: '16:00', role: 'shift' })}>${t('add')}<//>` : null}</div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('employees')}</th><th>${t('from')}</th><th>${t('to')}</th><th>${t('role')}</th></tr></thead>
+          <tbody>${shifts.map(s => html`<tr key=${s.id}>
+            <td className="cell-main">${s.profiles?.full_name || '—'}</td>
+            <td className="small num">${fmtDateTime(s.starts_at, lang)}</td>
+            <td className="small num">${fmtDateTime(s.ends_at, lang)}</td>
+            <td className="small muted">${s.role || '—'}</td></tr>`)}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${tab === 'activity' ? html`<div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('activity')}</div></div></div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('employees')}</th><th>${t('type')}</th><th>${t('order_no')}</th><th>${t('time')}</th></tr></thead>
+          <tbody>${logs.map(l => html`<tr key=${l.id}>
+            <td className="cell-main">${l.profiles?.full_name || '—'}</td>
+            <td><${Badge} tone="gray">${l.action}<//></td>
+            <td className="num small">${l.entity_id || '—'}</td>
+            <td className="small muted num">${fmtDateTime(l.created_at, lang)}</td></tr>`)}</tbody>
+        </table></div>
+      </div>` : null}
+
+      ${add ? html`<${AddEmployee} data=${add} onClose=${() => setAdd(null)} onSaved=${async () => { setAdd(null); await load(); }} />` : null}
+      ${shiftModal ? html`<${ShiftModal} data=${shiftModal} staff=${staff} onClose=${() => setShiftModal(null)} onSaved=${async () => { setShiftModal(null); await load(); }} />` : null}
+    </div>`;
+  }
+
+  function AddEmployee({ data, onClose, onSaved }) {
+    const { t } = useLang();
+    const [f, setF] = useState(data);
+    const [busy, setBusy] = useState(false);
+    async function save() {
+      if (!f.full_name) return toast(t('required'), 'error');
+      setBusy(true);
+      try {
+        const { error } = await sb.from('profiles').insert({ full_name: f.full_name, role: f.role, phone: f.phone, email: f.email, active: true });
+        if (error) throw error;
+        toast(t('saved')); onSaved();
+      } catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    return html`<${Modal} open=${true} onClose=${onClose} title=${t('add_employee')}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} disabled=${busy} onClick=${save}>${t('save')}<//>`}>
+      <div className="grid" style=${{ gap: 12 }}>
+        <${Field} label=${t('employees')}><${Input} value=${f.full_name} onInput=${e => setF({ ...f, full_name: e.target.value })} /><//>
+        <${Field} label=${t('role')}><${Select} value=${f.role} onChange=${e => setF({ ...f, role: e.target.value })}>
+          ${['admin', 'manager', 'cashier', 'barista'].map(r => html`<option key=${r} value=${r}>${t(r)}</option>`)}<//></>
+        <${Field} label=${t('phone')}><${Input} value=${f.phone} onInput=${e => setF({ ...f, phone: e.target.value })} /><//>
+        <${Field} label=${t('email')} hint=${'login is created by the owner'}><${Input} value=${f.email} onInput=${e => setF({ ...f, email: e.target.value })} /><//>
+      </div>
+    <//>`;
+  }
+
+  function ShiftModal({ data, staff, onClose, onSaved }) {
+    const { t } = useLang();
+    const [f, setF] = useState(data);
+    const [busy, setBusy] = useState(false);
+    async function save() {
+      setBusy(true);
+      try {
+        const starts = new Date(f.day + 'T' + f.start + ':00');
+        const ends = new Date(f.day + 'T' + f.end + ':00');
+        const { error } = await sb.from('shifts').insert({ profile_id: f.profile_id, starts_at: starts.toISOString(), ends_at: ends.toISOString(), role: f.role });
+        if (error) throw error;
+        toast(t('saved')); onSaved();
+      } catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    return html`<${Modal} open=${true} onClose=${onClose} title=${t('shifts')}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('cancel')}<//><${Button} disabled=${busy} onClick=${save}>${t('save')}<//>`}>
+      <div className="grid" style=${{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style=${{ gridColumn: '1 / -1' }}><${Field} label=${t('employees')}><${Select} value=${f.profile_id} onChange=${e => setF({ ...f, profile_id: e.target.value })}>
+          ${staff.map(p => html`<option key=${p.id} value=${p.id}>${p.full_name}</option>`)}<//></></div>
+        <${Field} label=${t('from')}><${Input} type="date" value=${f.day} onInput=${e => setF({ ...f, day: e.target.value })} /><//>
+        <${Field} label=${t('role')}><${Input} value=${f.role} onInput=${e => setF({ ...f, role: e.target.value })} /><//>
+        <${Field} label=${t('clock_in')}><${Input} type="time" value=${f.start} onInput=${e => setF({ ...f, start: e.target.value })} /><//>
+        <${Field} label=${t('clock_out')}><${Input} type="time" value=${f.end} onInput=${e => setF({ ...f, end: e.target.value })} /><//>
+      </div>
+    <//>`;
+  }
+
+  /* ---------------- REPORTS ---------------- */
+  function Reports() {
+    const { t, lang } = useLang();
+    const [orders, setOrders] = useState(null);
+    const [products, setProducts] = useState([]);
+    const [cats, setCats] = useState([]);
+    const [preset, setPreset] = useState('30');
+    const [from, setFrom] = useState(daysAgoISO(29));
+    const [to, setTo] = useState(todayISO());
+
+    useEffect(() => {
+      (async () => {
+        const [p, c] = await Promise.all([db.products(), db.categories()]);
+        setProducts(p); setCats(c);
+      })().catch(console.error);
+    }, []);
+    useEffect(() => {
+      const s = startOfDay(from); const e = startOfDay(to); e.setDate(e.getDate() + 1);
+      db.orderRange(s.toISOString(), e.toISOString()).then(setOrders).catch(e => { console.error(e); setOrders([]); });
+    }, [from, to]);
+
+    function applyPreset(p) {
+      setPreset(p);
+      if (p === 'today') { setFrom(todayISO()); setTo(todayISO()); }
+      else if (p === '7') { setFrom(daysAgoISO(6)); setTo(todayISO()); }
+      else if (p === '30') { setFrom(daysAgoISO(29)); setTo(todayISO()); }
+      else if (p === '90') { setFrom(daysAgoISO(89)); setTo(todayISO()); }
+    }
+
+    if (!orders) return html`<div className="page"><${PageSkeleton} /></div>`;
+
+    const valid = orders.filter(o => o.status !== 'cancelled');
+    const revenue = valid.reduce((s, o) => s + Number(o.total || 0), 0);
+    const net = valid.reduce((s, o) => s + Number(o.subtotal || 0) - Number(o.discount_total || 0), 0);
+    const costOf = (o) => (o.order_items || []).reduce((s, it) => {
+      const p = products.find(x => x.id === it.product_id);
+      return s + (p ? Number(p.cost || 0) * Number(it.qty || 0) : 0);
+    }, 0);
+    const cost = valid.reduce((s, o) => s + costOf(o), 0);
+    const profit = net - cost;
+    const aov = valid.length ? revenue / valid.length : 0;
+
+    const byDay = useMemo(() => {
+      const map = new Map();
+      valid.forEach(o => { const k = new Date(o.created_at).toISOString().slice(0, 10); map.set(k, (map.get(k) || 0) + Number(o.total || 0)); });
+      const out = [];
+      const d = startOfDay(from); const end = startOfDay(to);
+      while (d <= end) { const k = d.toISOString().slice(0, 10); out.push({ label: fmtDate(k + 'T12:00:00', lang), value: Math.round(map.get(k) || 0) }); d.setDate(d.getDate() + 1); }
+      return out;
+    }, [orders, from, to, lang]);
+
+    const topProducts = useMemo(() => {
+      const m = new Map();
+      valid.forEach(o => (o.order_items || []).forEach(it => {
+        const cur = m.get(it.name) || { qty: 0, revenue: 0 };
+        m.set(it.name, { qty: cur.qty + Number(it.qty || 0), revenue: cur.revenue + Number(it.line_total || 0) });
+      }));
+      return [...m.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.revenue - a.revenue).slice(0, 8);
+    }, [orders]);
+
+    const paySplit = useMemo(() => {
+      const m = { cash: 0, card: 0, wallet: 0 };
+      valid.forEach(o => { if (o.payment_method) m[o.payment_method] += Number(o.total || 0); });
+      const colors = { cash: '#2F7D5D', card: '#C07A3A', wallet: '#3B5C8A' };
+      return Object.entries(m).map(([k, v]) => ({ label: t(k), value: v, color: colors[k] }));
+    }, [orders, lang]);
+
+    function exportCSV() {
+      const rows = [['Order', 'Date', 'Type', 'Status', 'Payment', 'Subtotal', 'Discount', 'Tax', 'Total']];
+      valid.forEach(o => rows.push([o.order_number || o.id, o.created_at, o.type, o.status, o.payment_method || '', o.subtotal, o.discount_total, o.tax_total, o.total]));
+      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `cafeos-report-${from}-to-${to}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast(t('done'));
+    }
+
+    return html`<div className="page">
+      <div className="row wrap" style=${{ gap: 10, marginBottom: 16 }}>
+        <div className="pill-toggle">
+          ${[['today', t('today')], ['7', t('last_7')], ['30', t('last_30')], ['90', t('monthly')]].map(([k, l]) => html`<button key=${k} className=${preset === k ? 'on' : ''} onClick=${() => applyPreset(k)}>${l}</button>`)}
+        </div>
+        <input className="input" type="date" style=${{ width: 150 }} value=${from} onChange=${e => { setFrom(e.target.value); setPreset('custom'); }} />
+        <input className="input" type="date" style=${{ width: 150 }} value=${to} onChange=${e => { setTo(e.target.value); setPreset('custom'); }} />
+        <div style=${{ flex: 1 }} />
+        <${Button} variant="ghost" icon="FileSpreadsheet" onClick=${exportCSV}>${t('export_csv')}<//>
+        <${Button} variant="dark" icon="Printer" onClick=${() => window.print()}>${t('export_pdf')}<//>
+      </div>
+
+      <div className="grid" style=${{ gridTemplateColumns: 'repeat(4,1fr)', marginBottom: 16 }}>
+        <${StatCard} label=${t('revenue')} value=${money(revenue, lang)} icon="Wallet" foot=${`${valid.length} ${t('orders_count')}`} />
+        <${StatCard} label=${t('net')} value=${money(net, lang)} icon="Receipt" foot=${t('per_period')} />
+        <${StatCard} label=${t('profit')} value=${money(profit, lang)} icon="TrendingUp" foot=${`${revenue ? ((profit / revenue) * 100).toFixed(0) : 0}%`} accent="#2F7D5D" />
+        <${StatCard} label=${t('avg_order')} value=${money(aov, lang)} icon="ChartPie" foot=${t('per_period')} />
+      </div>
+
+      <div className="grid" style=${{ gridTemplateColumns: '1.6fr 1fr', marginBottom: 16 }}>
+        <div className="card"><div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('revenue')}</div>
+          <div className="card-sub">${fmtDate(from + 'T12:00:00', lang)} — ${fmtDate(to + 'T12:00:00', lang)}</div></div></div>
+          <div className="card-pad"><${AreaChart} data=${byDay} height=${230} valueFmt=${(v) => money(v, lang)} /></div></div>
+        <div className="card"><div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('payment_split')}</div></div></div>
+          <div className="card-pad" style=${{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+            <${DonutChart} data=${paySplit} centerLabel=${t('total')} centerValue=${shortMoney(revenue)} />
+            ${paySplit.map(p => html`<div key=${p.label} className="between small" style=${{ width: '100%' }}>
+              <span className="row" style=${{ gap: 7 }}><span className="legend-dot" style=${{ background: p.color }} />${p.label}</span>
+              <span className="num bold">${money(p.value, lang)}</span></div>`)}
+          </div></div>
+      </div>
+
+      <div className="card">
+        <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('top_products')}</div></div></div>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th>${t('products')}</th><th>${t('qty')}</th><th>${t('revenue')}</th><th></th></tr></thead>
+          <tbody>${topProducts.map((p, i) => html`<tr key=${p.name}>
+            <td className="cell-main">${p.name}</td><td className="num">${p.qty}</td><td className="num bold">${money(p.revenue, lang)}</td>
+            <td style=${{ width: 160 }}><${Progress} value=${p.revenue} max=${topProducts[0].revenue} color=${i === 0 ? 'var(--caramel)' : 'color-mix(in srgb, var(--caramel) 50%, var(--cream-2))'} /></td></tr>`)}</tbody>
+        </table></div>
+      </div>
+    </div>`;
+  }
+
+  /* ---------------- SETTINGS ---------------- */
+  function Settings() {
+    const { t, lang, setLang } = useLang();
+    const { profile } = useAuth();
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [theme, setTheme] = useState(localStorage.getItem('cafeos_theme') || 'light');
+
+    useEffect(() => { db.settings().then(setS).catch(console.error); }, []);
+    if (!s) return html`<div className="page"><${PageSkeleton} /></div>`;
+
+    async function save() {
+      setBusy(true);
+      try {
+        await db.saveSettings({
+          cafe_name: s.cafe_name, currency: s.currency, tax_rate: Number(s.tax_rate || 0),
+          address: s.address, phone: s.phone, receipt_footer: s.receipt_footer, theme, language: lang
+        });
+        toast(t('saved'));
+      } catch (e) { toast(e.message, 'error'); }
+      setBusy(false);
+    }
+    function applyTheme(v) { setTheme(v); document.documentElement.dataset.theme = v; localStorage.setItem('cafeos_theme', v); }
+
+    return html`<div className="page">
+      <div className="grid" style=${{ gridTemplateColumns: '1.3fr 1fr', alignItems: 'start' }}>
+        <div className="card">
+          <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('general')}</div><div className="card-sub">${t('settings_sub')}</div></div></div>
+          <div className="card-pad grid" style=${{ gap: 14 }}>
+            <${Field} label=${t('cafe_name')}><${Input} value=${s.cafe_name || ''} onInput=${e => setS({ ...s, cafe_name: e.target.value })} /><//>
+            <div className="grid" style=${{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <${Field} label=${t('currency')}><${Input} value=${s.currency || ''} onInput=${e => setS({ ...s, currency: e.target.value })} /><//>
+              <${Field} label=${t('tax_rate')}><${Input} type="number" value=${s.tax_rate} onInput=${e => setS({ ...s, tax_rate: e.target.value })} /><//>
+            </div>
+            <${Field} label=${t('address')}><${Input} value=${s.address || ''} onInput=${e => setS({ ...s, address: e.target.value })} /><//>
+            <${Field} label=${t('phone')}><${Input} value=${s.phone || ''} onInput=${e => setS({ ...s, phone: e.target.value })} /><//>
+            <${Field} label=${t('receipt_footer')}><${Textarea} value=${s.receipt_footer || ''} onInput=${e => setS({ ...s, receipt_footer: e.target.value })} /><//>
+            <div className="grid" style=${{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <${Field} label=${t('theme')}><div className="pill-toggle">
+                <button className=${theme === 'light' ? 'on' : ''} onClick=${() => applyTheme('light')}>${t('light')}</button>
+                <button className=${theme === 'dark' ? 'on' : ''} onClick=${() => applyTheme('dark')}>${t('dark')}</button></div><//>
+              <${Field} label=${t('language')}><div className="pill-toggle">
+                <button className=${lang === 'ar' ? 'on' : ''} onClick=${() => setLang('ar')}>عربي</button>
+                <button className=${lang === 'en' ? 'on' : ''} onClick=${() => setLang('en')}>English</button></div><//>
+            </div>
+            <${Button} icon="Check" disabled=${busy} onClick=${save}>${busy ? t('saving') : t('save')}<//>
+          </div>
+        </div>
+
+        <div className="grid" style=${{ gap: 16 }}>
+          <div className="card">
+            <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('account')}</div></div></div>
+            <div className="card-pad">
+              <div className="row" style=${{ gap: 12 }}>
+                <div className="avatar" style=${{ width: 44, height: 44, background: 'linear-gradient(145deg,#C07A3A,#A8652B)', color: '#fff' }}>${(profile?.email || profile?.full_name || 'U').slice(0, 1).toUpperCase()}</div>
+                <div><div className="cell-main">${profile?.full_name}</div><div className="cell-sub">${profile?.email}</div></div>
+              </div>
+              <div className="row" style=${{ gap: 8, marginTop: 14 }}><${Badge} tone="caramel">${t(profile?.role || 'cashier')}<//>
+                <span className="tiny muted">${profile?.phone || ''}</span></div>
+            </div>
+          </div>
+          <div className="card">
+            <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('receipt')}</div></div></div>
+            <div className="card-pad">
+              <div className="receipt">
+                <div className="r-title">${s.cafe_name}</div>
+                <div style=${{ textAlign: 'center', fontSize: 11 }}>${s.address || ''}<br />${s.phone || ''}</div>
+                <hr /><div className="r-line"><span>${t('order_no')} #1024</span><span>12:30</span></div><hr />
+                <div className="r-line"><span>2× ${lang === 'ar' ? 'كابتشينو' : 'Cappuccino'}</span><span>130.00</span></div>
+                <div className="r-line"><span>1× ${lang === 'ar' ? 'كرواسون' : 'Croissant'}</span><span>45.00</span></div><hr />
+                <div className="r-line"><span>${t('tax')} ${s.tax_rate}%</span><span>24.50</span></div>
+                <div className="r-line" style=${{ fontWeight: 800 }}><span>${t('total')}</span><span>199.50</span></div><hr />
+                <div style=${{ textAlign: 'center', fontSize: 11 }}>${s.receipt_footer || ''}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  window.Pages = window.Pages || {};
+  window.Pages.Staff = Staff;
+  window.Pages.Reports = Reports;
+  window.Pages.Settings = Settings;
+})();
 /* CafeOS app shell + router */
 (function () {
   const html = window.html;
