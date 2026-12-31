@@ -91,6 +91,9 @@ a{color:inherit;text-decoration:none}
 .search svg{width:17px;height:17px;color:var(--ink-3);flex:0 0 auto;stroke-width:2}
 .search input{flex:1;border:0;outline:0;background:transparent;color:var(--ink);min-width:0}
 .search input::placeholder{color:var(--ink-3)}
+.search input[type=search]::-webkit-search-cancel-button,
+.search input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.hint.err{color:var(--red);font-weight:700}
 .search .clear-x{width:22px;height:22px;border-radius:50%;background:var(--beige);color:var(--ink-2);display:grid;place-items:center;font-size:13px;line-height:1}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:11px 16px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .chips::-webkit-scrollbar{display:none}
@@ -183,7 +186,7 @@ a{color:inherit;text-decoration:none}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 @keyframes down{to{transform:translateY(100%)}}
 .sheet-grab{width:40px;height:4px;border-radius:4px;background:var(--beige);margin:9px auto 0;flex:0 0 auto}
-.sheet-head{display:flex;align-items:center;gap:10px;padding:8px 18px 10px;flex:0 0 auto}
+.sheet-head{display:flex;align-items:center;gap:10px;padding:8px 18px 10px;flex:0 0 auto;background:var(--cream);position:relative;z-index:2}
 .sheet-title{font-size:16px;font-weight:800;flex:1;min-width:0}
 .sheet-close{width:30px;height:30px;border-radius:50%;background:var(--cream-2);color:var(--ink-2);display:grid;place-items:center;flex:0 0 auto}
 .sheet-close svg{width:15px;height:15px;stroke-width:2.4}
@@ -419,6 +422,11 @@ a{color:inherit;text-decoration:none}
     delivered_to: ['التوصيل على', 'Deliver to'],
     pickup_from: ['الاستلام من', 'Pickup from'],
     total_items: ['الإجمالي', 'Total'],
+    err_name: ['اكتب اسمك عشان ننده عليك', 'Enter your name'],
+    err_phone: ['رقم الموبايل مش صح، اكتبه زي 01012345678', 'That mobile number looks wrong, e.g. 01012345678'],
+    err_addr: ['اكتب العنوان بالتفصيل: الشارع والعمارة والدور', 'Add the full address: street, building, floor'],
+    err_table: ['اختار رقم الطاولة', 'Choose your table'],
+    see_menu: ['شوف المنيو كله', 'See the whole menu'],
     payment: ['الدفع', 'Payment'],
     too_many: ['عندك أوردرات كتير مفتوحة دلوقتي، كلّمنا على الفرع', 'You already have a few open orders, please call the shop'],
     product_gone: ['في صنف في السلة خلص، امسحه وجرّب تاني', 'An item in your cart just sold out, remove it and try again'],
@@ -528,7 +536,7 @@ a{color:inherit;text-decoration:none}
     } catch (e) { state.cart = []; }
   }
   function cartCount() { return state.cart.reduce(function (a, i) { return a + i.qty; }, 0); }
-  function cartSubtotal() { return state.cart.reduce(function (a, i) { return a + i.line_total; }, 0); }
+  function cartSubtotal() { return state.cart.reduce(function (a, i) { return a + i.line_total * i.qty; }, 0); }
   function taxRate() { return Number((state.menu && state.menu.settings && state.menu.settings.tax_rate) || 14); }
   function cartTax() { return Math.round(cartSubtotal() * taxRate()) / 100; }
   function cartTotal() { return Math.round((cartSubtotal() + cartTax()) * 100) / 100; }
@@ -630,13 +638,19 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ---------------- menu ---------------- */
+  function catById(id) {
+    return ((state.menu && state.menu.categories) || []).filter(function (c) { return c.id === id; })[0] || {};
+  }
   function visibleProducts() {
     var list = ((state.menu && state.menu.products) || []);
     var q = state.q.trim().toLowerCase();
     return list.filter(function (p) {
       if (state.cat !== 'all' && String(p.category_id) !== state.cat) return false;
       if (!q) return true;
-      var hay = ((p.name_ar || '') + ' ' + (p.name_en || '') + ' ' + (p.description_ar || '') + ' ' + (p.description_en || '')).toLowerCase();
+      var c = catById(p.category_id);
+      var hay = ((p.name_ar || '') + ' ' + (p.name_en || '') + ' ' +
+        (p.description_ar || '') + ' ' + (p.description_en || '') + ' ' +
+        (c.name_ar || '') + ' ' + (c.name_en || '')).toLowerCase();
       return hay.indexOf(q) >= 0;
     });
   }
@@ -678,7 +692,9 @@ a{color:inherit;text-decoration:none}
     if (!list.length) {
       return '<div class="menu"><div class="section-empty"><div class="big">☕</div>' +
         '<div style="font-weight:800;font-size:16px">' + esc(t('empty_search')) + '</div>' +
-        '<div class="tiny" style="margin-top:6px">' + esc(t('empty_search_sub')) + '</div></div></div>';
+        '<div class="tiny" style="margin-top:6px">' + esc(t('empty_search_sub')) + '</div>' +
+        '<button class="btn ghost" style="width:auto;padding:0 20px;height:44px;margin:16px auto 0" data-act="resetq">' +
+        esc(t('see_menu')) + '</button></div></div>';
     }
     var groups;
     if (state.cat !== 'all') {
@@ -1026,25 +1042,34 @@ a{color:inherit;text-decoration:none}
     return /^(\+?20|0020)?1[0125]\d{8}$/.test(String(v || '').replace(/\s/g, '')) || /^01[0125]\d{8}$/.test(d);
   }
 
-  function markBad(id, bad) {
+  function markBad(id, bad, msg) {
     var el = document.getElementById(id);
-    if (el) el.classList.toggle('bad', !!bad);
+    if (!el) return;
+    el.classList.toggle('bad', !!bad);
+    var old = el.querySelector('.hint.err');
+    if (old) old.remove();
+    if (bad && msg) {
+      var d = document.createElement('div');
+      d.className = 'hint err';
+      d.textContent = msg;
+      el.appendChild(d);
+    }
   }
 
   function place() {
     if (state.placing) return;
     if (!cartCount()) { toast(t('cart_empty_err'), 'err'); return; }
     var f = readForm();
-    var bad = false;
+    var bad = false, firstMsg = '';
     markBad('f-name', false); markBad('f-phone', false); markBad('f-addr', false); markBad('f-table', false);
-    if (!f.name || f.name.length < 2) { markBad('f-name', true); bad = true; }
-    if (!validPhone(f.phone)) { markBad('f-phone', true); bad = true; }
-    if (state.type === 'delivery' && (!f.addr || f.addr.length < 8)) { markBad('f-addr', true); bad = true; }
-    if (state.type === 'dine_in' && !f.table) { markBad('f-table', true); bad = true; }
+    if (!f.name || f.name.length < 2) { markBad('f-name', true, t('err_name')); bad = true; firstMsg = firstMsg || t('err_name'); }
+    if (!validPhone(f.phone)) { markBad('f-phone', true, t('err_phone')); bad = true; firstMsg = firstMsg || t('err_phone'); }
+    if (state.type === 'delivery' && (!f.addr || f.addr.length < 8)) { markBad('f-addr', true, t('err_addr')); bad = true; firstMsg = firstMsg || t('err_addr'); }
+    if (state.type === 'dine_in' && !f.table) { markBad('f-table', true, t('err_table')); bad = true; firstMsg = firstMsg || t('err_table'); }
     if (bad) {
       var first = document.querySelector('.field.bad');
       if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast(t('required'), 'err');
+      toast(firstMsg, 'err');
       return;
     }
 
@@ -1084,6 +1109,7 @@ a{color:inherit;text-decoration:none}
           };
         })
       };
+      state.last.at = Date.now();
       try { localStorage.setItem('cafeos_pub_last', JSON.stringify(state.last)); } catch (e) {}
       state.form = null;
       clearCart();
@@ -1120,12 +1146,14 @@ a{color:inherit;text-decoration:none}
       document.documentElement.lang = state.lang;
       document.documentElement.dir = dir();
       document.title = (state.menu && state.menu.settings && state.menu.settings.cafe_name || 'CafeOS') + ' — ' + (state.lang === 'ar' ? 'اطلب أونلاين' : 'Order online');
-      paint();
+      if (state.last && document.querySelector('.ticket-no')) { showDone(); }
+      else { paint(); }
       if (state.sheet) renderSheet();
       return;
     }
     if (act === 'cat') { state.cat = el.getAttribute('data-id'); paint(); var tb = $('.toolbar'); if (tb) window.scrollTo({ top: Math.max(tb.offsetTop - 4, 0), behavior: 'smooth' }); return; }
     if (act === 'clearq') { state.q = ''; paint(); return; }
+    if (act === 'resetq') { state.q = ''; state.cat = 'all'; paint(); return; }
     if (act === 'product') { openProduct(Number(el.getAttribute('data-id'))); return; }
     if (act === 'quickadd') {
       ev.stopPropagation();
@@ -1249,10 +1277,13 @@ a{color:inherit;text-decoration:none}
     loadMenu().then(function (d) {
       document.title = ((d.settings && d.settings.cafe_name) || 'CafeOS') + ' — ' + (state.lang === 'ar' ? 'اطلب أونلاين' : 'Order online');
       paint();
-      // restore an order that was placed in the last 30 minutes
+      // a customer who reloads keeps seeing the order they just placed
       try {
         var last = JSON.parse(localStorage.getItem('cafeos_pub_last') || 'null');
-        if (last && last.token && (Date.now() - (last.at || Date.now())) < 1000 * 60 * 30) { /* keep for tracking */ }
+        if (last && last.token && (Date.now() - (last.at || 0)) < 1000 * 60 * 30 && last.status !== 'cancelled') {
+          state.last = last;
+          showDone();
+        }
       } catch (e) {}
     }).catch(function () { paint(); });
   }
