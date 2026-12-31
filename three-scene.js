@@ -94,7 +94,7 @@ export function createCup(canvas, opts = {}) {
   const root = new THREE.Group();
   scene.add(root);
 
-  const ceramic = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.0 });
+  const ceramic = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.0, side: THREE.DoubleSide });
   const cup = new THREE.Mesh(new THREE.LatheGeometry(cupProfile(), 56), ceramic);
   cup.castShadow = false;
   root.add(cup);
@@ -122,7 +122,7 @@ export function createCup(canvas, opts = {}) {
   scene.add(shadow);
 
   // liquid
-  const liquidMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.18, metalness: 0.0 });
+  const liquidMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.16, metalness: 0.0, side: THREE.DoubleSide });
   const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.34, 1, 40), liquidMat);
   liquid.position.y = 0.1;
   root.add(liquid);
