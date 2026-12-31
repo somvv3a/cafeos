@@ -329,9 +329,9 @@ a{color:inherit;text-decoration:none}
 @media (min-width:760px) and (hover:hover){ .item:hover{box-shadow:var(--shadow-md)} }
 
 /* ---------- loader: cup filling ---------- */
-.loader{min-height:56vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:30px 0 10px}
-.cup-wrap{position:relative;width:96px;height:96px;display:grid;place-items:center}
-.cup-svg{width:88px;height:88px;overflow:visible}
+.loader{min-height:32vh;display:flex;align-items:center;justify-content:center;padding:34px 0 6px}
+.cup-wrap{position:relative;width:118px;height:118px;display:grid;place-items:center}
+.cup-svg{width:112px;height:112px;overflow:visible}
 .cup-body{fill:none;stroke:var(--espresso);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 .cup-fill{fill:url(#coffeeGrad);transform-origin:50% 100%;animation:fillUp 2.4s cubic-bezier(.45,.05,.25,1) infinite}
 @keyframes fillUp{0%{transform:scaleY(.06)}55%{transform:scaleY(.86)}70%{transform:scaleY(.86)}100%{transform:scaleY(.06)}}
@@ -1289,7 +1289,6 @@ a{color:inherit;text-decoration:none}
           '<path class="steam s3" d="M62 26 c0 -5 4 -5 4 -10"/>' +
         '</svg>' +
       '</div>' +
-      '<div class="loader-txt">' + esc(t('loading')) + '</div>' +
     '</div>' +
     '<div class="skel-wrap">' +
       [1,2,3,4,5].map(function () {
