@@ -328,6 +328,33 @@ a{color:inherit;text-decoration:none}
 }
 @media (min-width:760px) and (hover:hover){ .item:hover{box-shadow:var(--shadow-md)} }
 
+/* ---------- loader: cup filling ---------- */
+.loader{min-height:56vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:30px 0 10px}
+.cup-wrap{position:relative;width:96px;height:96px;display:grid;place-items:center}
+.cup-svg{width:88px;height:88px;overflow:visible}
+.cup-body{fill:none;stroke:var(--espresso);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.cup-fill{fill:url(#coffeeGrad);transform-origin:50% 100%;animation:fillUp 2.4s cubic-bezier(.45,.05,.25,1) infinite}
+@keyframes fillUp{0%{transform:scaleY(.06)}55%{transform:scaleY(.86)}70%{transform:scaleY(.86)}100%{transform:scaleY(.06)}}
+.steam{stroke:var(--ink-3);stroke-width:2.4;fill:none;stroke-linecap:round;opacity:0;animation:steam 2.4s ease-in-out infinite}
+.steam.s2{animation-delay:.35s}
+.steam.s3{animation-delay:.7s}
+@keyframes steam{0%{opacity:0;transform:translateY(4px)}35%{opacity:.55}70%{opacity:0;transform:translateY(-9px)}100%{opacity:0}}
+.loader-txt{font-size:13px;color:var(--ink-3);font-weight:600;letter-spacing:.02em}
+.loader-txt::after{content:'';animation:dots 1.4s steps(4,end) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}100%{content:''}}
+
+/* ---------- skeletons ---------- */
+.skel-wrap{padding:14px 16px 140px;max-width:720px;margin:0 auto}
+.skel-head{height:18px;width:120px;border-radius:6px;margin:6px 0 14px}
+.skel{display:flex;gap:12px;padding:10px;border-radius:var(--r-lg);background:var(--white);border:1px solid var(--line);margin-bottom:10px}
+.skel-img{width:88px;height:88px;border-radius:14px;flex:0 0 auto}
+.skel-lines{flex:1;display:flex;flex-direction:column;gap:8px;padding-top:6px}
+.skel-l1{height:13px;width:52%;border-radius:6px}
+.skel-l2{height:10px;width:78%;border-radius:6px}
+.skel-l3{height:14px;width:34%;border-radius:6px;margin-top:auto}
+.shimmer{background:linear-gradient(90deg,var(--cream-2) 25%,#fff 37%,var(--cream-2) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
+@keyframes shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
 </style>
 </head>
 <body>
@@ -1246,15 +1273,55 @@ a{color:inherit;text-decoration:none}
     if (top) top.classList.toggle('scrolled', window.scrollY > 6);
   }, { passive: true });
 
+  /* ---------------- loader + skeletons ---------------- */
+  function renderLoader() {
+    return '<div class="loader">' +
+      '<div class="cup-wrap">' +
+        '<svg class="cup-svg" viewBox="0 0 100 100" aria-hidden="true">' +
+          '<defs><linearGradient id="coffeeGrad" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#8B5A2B"/><stop offset="100%" stop-color="#3B2317"/></linearGradient></defs>' +
+          '<clipPath id="cupClip"><path d="M22 34 h50 v26 a25 25 0 0 1 -50 0 z"/></clipPath>' +
+          '<g clip-path="url(#cupClip)"><rect class="cup-fill" x="22" y="34" width="50" height="52" fill="#4A2C1A"/></g>' +
+          '<path class="cup-body" d="M22 34 h50 v26 a25 25 0 0 1 -50 0 z"/>' +
+          '<path class="cup-body" d="M72 40 h7 a9 9 0 0 1 0 18 h-7"/>' +
+          '<path class="steam s1" d="M38 26 c0 -5 4 -5 4 -10"/>' +
+          '<path class="steam s2" d="M50 24 c0 -6 4 -6 4 -12"/>' +
+          '<path class="steam s3" d="M62 26 c0 -5 4 -5 4 -10"/>' +
+        '</svg>' +
+      '</div>' +
+      '<div class="loader-txt">' + esc(t('loading')) + '</div>' +
+    '</div>' +
+    '<div class="skel-wrap">' +
+      [1,2,3,4,5].map(function () {
+        return '<div class="skel"><div class="skel-img shimmer"></div>' +
+          '<div class="skel-lines"><div class="skel-l1 shimmer"></div><div class="skel-l2 shimmer"></div><div class="skel-l3 shimmer"></div></div></div>';
+      }).join('') +
+    '</div>';
+  }
+
+  /* last good menu, so a slow or failed refresh never hides the shop */
+  function cachedMenu() {
+    try {
+      var raw = localStorage.getItem('cafeos_pub_menu');
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (o && o.products && o.products.length) return o;
+    } catch (e) {}
+    return null;
+  }
+  function cacheMenu(d) {
+    try { localStorage.setItem('cafeos_pub_menu', JSON.stringify(d)); } catch (e) {}
+  }
+
   /* ---------------- paint ---------------- */
   function paint() {
     var app = $('#app');
     if (!app) return;
     if (!state.menu) {
-      app.innerHTML = state.error
-        ? '<div class="boot"><div class="boot-mark">C</div><div class="boot-text">' + esc(t('load_err')) + '</div>' +
-          '<button class="btn ghost" style="width:auto;padding:0 22px;height:44px;margin-top:10px" data-act="reload">' + esc(t('retry')) + '</button></div>'
-        : '<div class="boot"><div class="boot-mark">C</div><div class="boot-text">' + esc(t('loading')) + '</div></div>';
+      app.innerHTML = renderHeader() + renderLoader() +
+        (state.error ? '<div style="text-align:center;margin-top:-30px;padding:0 20px 40px">' +
+          '<div class="tiny" style="color:var(--red);font-weight:700">' + esc(t('load_err')) + '</div>' +
+          '<button class="btn ghost" style="width:auto;padding:0 22px;height:44px;margin:12px auto 0" data-act="reload">' + esc(t('retry')) + '</button></div>' : '');
       return;
     }
     app.innerHTML = renderHeader() + renderHero() + renderToolbar() + renderMenu() + renderFooter() + renderCartBar();
@@ -1273,10 +1340,13 @@ a{color:inherit;text-decoration:none}
     loadCart();
     var params = new URLSearchParams(location.search);
     if (params.get('table')) { state.tableId = Number(params.get('table')); state.type = 'dine_in'; }
+    var cached = cachedMenu();
+    if (cached) { state.menu = cached; }
     paint();
     loadMenu().then(function (d) {
+      cacheMenu(d);
       document.title = ((d.settings && d.settings.cafe_name) || 'CafeOS') + ' — ' + (state.lang === 'ar' ? 'اطلب أونلاين' : 'Order online');
-      paint();
+      if (!cached || JSON.stringify(d) !== JSON.stringify(cached)) paint();
       // a customer who reloads keeps seeing the order they just placed
       try {
         var last = JSON.parse(localStorage.getItem('cafeos_pub_last') || 'null');
@@ -1285,7 +1355,10 @@ a{color:inherit;text-decoration:none}
           showDone();
         }
       } catch (e) {}
-    }).catch(function () { paint(); });
+    }).catch(function (e) {
+      state.error = e;
+      if (!cached) paint();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
