@@ -644,7 +644,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     const tSales = sum(tOrders), ySales = sum(yOrders);
     const aov = tOrders.length ? tSales / tOrders.length : 0;
     const yAov = yOrders.length ? ySales / yOrders.length : 0;
-    const active = orders.filter(o => ['pending', 'preparing', 'ready'].includes(o.status));
+    const active = (orders || []).filter(o => ['pending', 'preparing', 'ready'].includes(o.status));
 
     // series
     const series = useMemo(() => {
