@@ -1012,8 +1012,10 @@ a{color:inherit;text-decoration:none}
     if (cup3d) { try { cup3d.dispose(); } catch (e) {} cup3d = null; }
   }
 
+  var USE_3D = false; // 3D cup is built but not shipped yet: it reads grey on a phone until the model and lighting are reworked
+
   function upgradeTo3D(sceneEl, p) {
-    if (!sceneEl || !supports3D()) return;
+    if (!USE_3D || !sceneEl || !supports3D()) return;
     sceneEl.classList.add('loading3d');
     import('./three-scene.js').then(function (mod) {
       if (!document.body.contains(sceneEl)) return;
