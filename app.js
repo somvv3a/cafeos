@@ -1118,6 +1118,11 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       } catch (e) { console.error(e); }
       return () => { try { if (ch) sb.removeChannel(ch); } catch (e) {} };
     }, []);
+    // safety net: online orders land even if the realtime socket is quiet
+    useEffect(() => {
+      const id = setInterval(() => { if (document.visibilityState === 'visible') setLive(x => x + 1); }, 20000);
+      return () => clearInterval(id);
+    }, []);
 
     if (!rows) return html`<div className="page"><${PageSkeleton} /></div>`;
     const counts = rows.reduce((a, o) => { a[o.status] = (a[o.status] || 0) + 1; return a; }, {});
