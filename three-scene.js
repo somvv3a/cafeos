@@ -66,8 +66,7 @@ function cupProfile() {
 export function createCup(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias !== false, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.45;
+  renderer.toneMapping = THREE.NoToneMapping;
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
@@ -88,11 +87,14 @@ export function createCup(canvas, opts = {}) {
   const top = new THREE.DirectionalLight(0xffffff, 0.7);
   top.position.set(0, 3.2, 0.4);
   scene.add(top);
+  const inner = new THREE.PointLight(0xfff3e0, 3.2, 2.4, 2);
+  inner.position.set(0, 1.15, 0.35);
+  scene.add(inner);
 
   const root = new THREE.Group();
   scene.add(root);
 
-  const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xfffdf9, roughness: 0.22, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.25, sheen: 0.3 });
+  const ceramic = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.0 });
   const cup = new THREE.Mesh(new THREE.LatheGeometry(cupProfile(), 56), ceramic);
   cup.castShadow = false;
   root.add(cup);
@@ -120,7 +122,7 @@ export function createCup(canvas, opts = {}) {
   scene.add(shadow);
 
   // liquid
-  const liquidMat = new THREE.MeshPhysicalMaterial({ color: 0x3b2317, roughness: 0.12, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0x120a05, emissiveIntensity: 0.35 });
+  const liquidMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.18, metalness: 0.0 });
   const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.34, 1, 40), liquidMat);
   liquid.position.y = 0.1;
   root.add(liquid);
@@ -188,7 +190,7 @@ export function createCup(canvas, opts = {}) {
   const clock = new THREE.Clock();
 
   function applyLevel() {
-    const h = Math.max(0.001, level * 0.56);
+    const h = Math.max(0.001, level * 0.62);
     liquid.scale.y = h;
     liquid.position.y = 0.1 + h / 2;
     art.position.y = 0.1 + h + 0.002;
