@@ -309,7 +309,7 @@ const db = {
   async orderRange(fromISO, toISO) {
     const { data, error } = await sb.from('orders')
       .select('id,total,subtotal,tax_total,discount_total,status,type,payment_method,created_at,completed_at,order_items(name,qty,line_total,unit_price,product_id)')
-      .gte('created_at', fromISO).lt('created_at', toISO).order('created_at');
+      .gte('created_at', fromISO).lt('created_at', toISO).order('created_at', { ascending: false }).limit(5000);
     if (error) throw error; return data || [];
   },
   async createOrder(payload) {
