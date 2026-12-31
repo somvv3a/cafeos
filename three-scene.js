@@ -67,14 +67,14 @@ export function createCup(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias !== false, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.45;
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
   camera.position.set(0, 1.15, 2.85);
   camera.lookAt(0, 0.42, 0);
 
-  const hemi = new THREE.HemisphereLight(0xfff6ea, 0x3a2418, 1.9);
+  const hemi = new THREE.HemisphereLight(0xfffaf2, 0x4a3020, 2.3);
   scene.add(hemi);
   const key = new THREE.DirectionalLight(0xfff0d8, 2.6);
   key.position.set(1.4, 2.6, 2.2);
@@ -82,9 +82,12 @@ export function createCup(canvas, opts = {}) {
   const rim = new THREE.DirectionalLight(0xffc98a, 1.5);
   rim.position.set(-2.2, 1.4, -1.6);
   scene.add(rim);
-  const fill = new THREE.DirectionalLight(0xffe4c2, 0.8);
-  fill.position.set(0, 0.6, 3);
+  const fill = new THREE.DirectionalLight(0xfff2df, 1.35);
+  fill.position.set(0.2, 1.0, 3.2);
   scene.add(fill);
+  const top = new THREE.DirectionalLight(0xffffff, 0.7);
+  top.position.set(0, 3.2, 0.4);
+  scene.add(top);
 
   const root = new THREE.Group();
   scene.add(root);
@@ -100,7 +103,7 @@ export function createCup(canvas, opts = {}) {
   handle.rotation.y = 0.08;
   root.add(handle);
 
-  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.70, 0.045, 48), ceramic);
+  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.62, 0.04, 48), ceramic);
   saucer.position.y = -0.03;
   root.add(saucer);
   const shadowTex = (function () {
