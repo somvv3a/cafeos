@@ -1036,6 +1036,8 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     <//>`;
   }
 
+  window.Pages = window.Pages || {};
+  window.Pages.POS = POS;
 })();
 /* CafeOS pages: orders + tables */
 (function () {

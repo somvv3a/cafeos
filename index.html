@@ -284,6 +284,37 @@ table.tbl tbody tr:hover{background:color-mix(in srgb,var(--cream-2) 55%,transpa
   .content{padding:0}
 }
 
+/* ---------- phone ---------- */
+@media (max-width:640px){
+  .topbar{gap:7px;padding:0 12px;height:58px}
+  .page-title{font-size:15px}
+  .page-sub{display:none}
+  .content{padding:12px}
+  .card-head{padding:13px 14px;flex-wrap:wrap;gap:8px}
+  .card-pad{padding:14px}
+  .modal-body{padding:14px}
+  .modal-head{padding:14px}
+  .modal-foot{padding:12px 14px}
+  .modal-body .grid{grid-template-columns:1fr!important}
+  .floor{position:static;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;min-height:0;padding:12px}
+  .table-node{position:static!important;inset-inline-start:auto!important;top:auto!important;width:auto!important;height:auto!important;aspect-ratio:1;border-radius:16px!important;padding:6px}
+  .cart{position:static;max-height:none}
+  .pos{grid-template-columns:1fr}
+  .pos-grid{grid-template-columns:repeat(2,1fr);gap:10px}
+  .pill-toggle button{padding:7px 9px;font-size:11.5px}
+  .stat-value{font-size:19px}
+  .stat{padding:14px}
+  .stat-icon{width:32px;height:32px}
+  table.tbl th,table.tbl td{padding:9px 10px}
+  table.tbl{font-size:12.5px}
+  .toasts{inset-inline:12px;bottom:12px;inset-inline-end:12px}
+  .toast{font-size:12.5px}
+  h1{font-size:19px!important}
+  .receipt{max-width:100%}
+  .login-form-side{padding:24px 16px}
+  .login-card{max-width:100%}
+}
+
 </style>
 </head>
 <body>
