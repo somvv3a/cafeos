@@ -388,6 +388,12 @@ a{color:inherit;text-decoration:none}
 .loader-scene{width:190px;max-width:52vw}
 .loader-scene .scene{aspect-ratio:1/1;background:transparent;border-radius:0;margin-bottom:0}
 .loader-scene .hint{display:none}
+.scene .scene3d{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .45s ease}
+.scene.has3d .scene3d{opacity:1}
+.scene.has3d > svg{opacity:0;transition:opacity .45s ease}
+.scene.has3d .hint{opacity:1}
+.scene.loading3d::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 60%,rgba(192,122,58,.10),transparent 60%);animation:pulseFade 1.2s ease-in-out infinite}
+@keyframes pulseFade{0%,100%{opacity:.3}50%{opacity:.9}}
 
 </style>
 </head>
@@ -983,6 +989,45 @@ a{color:inherit;text-decoration:none}
     }
   }
 
+
+  /* ---------------- 3D upgrade (lazy, CDN three, SVG stays the fallback) ---------------- */
+  var cup3d = null;
+
+  function supports3D() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      var c = document.createElement('canvas');
+      return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+    } catch (e) { return false; }
+  }
+
+  function dispose3D() {
+    if (cup3d) { try { cup3d.dispose(); } catch (e) {} cup3d = null; }
+  }
+
+  function upgradeTo3D(sceneEl, p) {
+    if (!sceneEl || !supports3D()) return;
+    sceneEl.classList.add('loading3d');
+    import('./three-scene.js').then(function (mod) {
+      if (!document.body.contains(sceneEl)) return;
+      var canvas = document.createElement('canvas');
+      canvas.className = 'scene3d';
+      sceneEl.appendChild(canvas);
+      var f = familyOf(p);
+      cup3d = mod.createCup(canvas, { autoRotate: true, beans: true });
+      cup3d.setDrink({
+        color: liquidColor(p),
+        streamColor: liquidColor(p),
+        art: f.kind === 'cup'
+      });
+      cup3d.pour(0.86, 1250);
+      sceneEl.classList.add('has3d');
+      sceneEl.classList.remove('loading3d');
+    }).catch(function () {
+      sceneEl.classList.remove('loading3d');
+    });
+  }
+
   /* ---------------- product sheet ---------------- */
   function openProduct(id) {
     var p = productById(id);
@@ -1140,10 +1185,15 @@ a{color:inherit;text-decoration:none}
     if (!root) return;
     if (!state.sheet) { root.innerHTML = ''; document.body.style.overflow = ''; return; }
     root.innerHTML = state.sheet.kind === 'cart' ? renderCartSheet() : renderProductSheet();
-    if (state.sheet && state.sheet.kind === 'product') bindScene(root.querySelector('.scene'));
+    if (state.sheet && state.sheet.kind === 'product') {
+      var sc = root.querySelector('.scene');
+      bindScene(sc);
+      if (sc) upgradeTo3D(sc, state.sheet.p);
+    }
     document.body.style.overflow = 'hidden';
   }
   function closeSheet() {
+    dispose3D();
     var root = $('#sheet-root');
     var wrap = root && root.querySelector('.sheet-wrap');
     state.sheet = null;
