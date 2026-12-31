@@ -1893,9 +1893,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       else if (p === '90') { setFrom(daysAgoISO(89)); setTo(todayISO()); }
     }
 
-    if (!orders) return html`<div className="page"><${PageSkeleton} /></div>`;
-
-    const valid = orders.filter(o => o.status !== 'cancelled');
+    const valid = (orders || []).filter(o => o.status !== 'cancelled');
     const revenue = valid.reduce((s, o) => s + Number(o.total || 0), 0);
     const net = valid.reduce((s, o) => s + Number(o.subtotal || 0) - Number(o.discount_total || 0), 0);
     const costOf = (o) => (o.order_items || []).reduce((s, it) => {
@@ -1907,6 +1905,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     const aov = valid.length ? revenue / valid.length : 0;
 
     const byDay = useMemo(() => {
+      if (!orders) return [];
       const map = new Map();
       valid.forEach(o => { const k = new Date(o.created_at).toISOString().slice(0, 10); map.set(k, (map.get(k) || 0) + Number(o.total || 0)); });
       const out = [];
@@ -1916,6 +1915,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     }, [orders, from, to, lang]);
 
     const topProducts = useMemo(() => {
+      if (!orders) return [];
       const m = new Map();
       valid.forEach(o => (o.order_items || []).forEach(it => {
         const cur = m.get(it.name) || { qty: 0, revenue: 0 };
@@ -1925,11 +1925,14 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     }, [orders]);
 
     const paySplit = useMemo(() => {
+      if (!orders) return [];
       const m = { cash: 0, card: 0, wallet: 0 };
       valid.forEach(o => { if (o.payment_method) m[o.payment_method] += Number(o.total || 0); });
       const colors = { cash: '#2F7D5D', card: '#C07A3A', wallet: '#3B5C8A' };
       return Object.entries(m).map(([k, v]) => ({ label: t(k), value: v, color: colors[k] }));
     }, [orders, lang]);
+
+    if (!orders) return html`<div className="page"><${PageSkeleton} /></div>`;
 
     function exportCSV() {
       const rows = [['Order', 'Date', 'Type', 'Status', 'Payment', 'Subtotal', 'Discount', 'Tax', 'Total']];
