@@ -66,39 +66,58 @@ function cupProfile() {
 export function createCup(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias !== false, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
   camera.position.set(0, 1.15, 2.85);
   camera.lookAt(0, 0.42, 0);
 
-  const hemi = new THREE.HemisphereLight(0xfff3e3, 0x2a1c14, 1.05);
+  const hemi = new THREE.HemisphereLight(0xfff6ea, 0x3a2418, 1.9);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffe6c4, 1.5);
-  key.position.set(1.6, 2.4, 2.0);
+  const key = new THREE.DirectionalLight(0xfff0d8, 2.6);
+  key.position.set(1.4, 2.6, 2.2);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xd8a15e, 0.85);
-  rim.position.set(-2.0, 1.2, -1.4);
+  const rim = new THREE.DirectionalLight(0xffc98a, 1.5);
+  rim.position.set(-2.2, 1.4, -1.6);
   scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xffe4c2, 0.8);
+  fill.position.set(0, 0.6, 3);
+  scene.add(fill);
 
   const root = new THREE.Group();
   scene.add(root);
 
-  const ceramic = new THREE.MeshStandardMaterial({ color: 0xfaf6f0, roughness: 0.32, metalness: 0.04 });
+  const ceramic = new THREE.MeshPhysicalMaterial({ color: 0xfffdf9, roughness: 0.22, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.25, sheen: 0.3 });
   const cup = new THREE.Mesh(new THREE.LatheGeometry(cupProfile(), 56), ceramic);
   cup.castShadow = false;
   root.add(cup);
 
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.045, 10, 28, Math.PI * 1.25), ceramic);
-  handle.position.set(0.56, 0.48, 0);
-  handle.rotation.z = -0.35;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.042, 12, 30, Math.PI * 1.3), ceramic);
+  handle.position.set(0.60, 0.46, 0);
+  handle.rotation.z = -0.45;
+  handle.rotation.y = 0.08;
   root.add(handle);
 
-  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.86, 0.05, 48), ceramic);
+  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.70, 0.045, 48), ceramic);
   saucer.position.y = -0.03;
   root.add(saucer);
+  const shadowTex = (function () {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(58,36,24,.42)'); gr.addColorStop(1, 'rgba(58,36,24,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -0.058;
+  scene.add(shadow);
 
   // liquid
-  const liquidMat = new THREE.MeshStandardMaterial({ color: 0x3b2317, roughness: 0.25, metalness: 0.02 });
+  const liquidMat = new THREE.MeshPhysicalMaterial({ color: 0x3b2317, roughness: 0.12, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0x120a05, emissiveIntensity: 0.35 });
   const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.34, 1, 40), liquidMat);
   liquid.position.y = 0.1;
   root.add(liquid);
