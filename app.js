@@ -1077,7 +1077,11 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       const data = await db.orders({ limit: 300, status, type, from, to, search: q || undefined });
       setRows(data);
     };
-    useEffect(() => { load().catch(e => { console.error(e); setRows([]); }); }, [status, type, from, to]);
+    useEffect(() => {
+      const id = setTimeout(() => { load().catch(e => { console.error(e); setRows([]); }); }, q ? 350 : 0);
+      return () => clearTimeout(id);
+    }, [status, type, from, to, q]);
+    useEffect(() => { if (params && params.get('order')) setOpenId(Number(params.get('order'))); }, [params && params.get('order')]);
 
     if (!rows) return html`<div className="page"><${PageSkeleton} /></div>`;
     const counts = rows.reduce((a, o) => { a[o.status] = (a[o.status] || 0) + 1; return a; }, {});
