@@ -355,6 +355,40 @@ a{color:inherit;text-decoration:none}
 .shimmer{background:linear-gradient(90deg,var(--cream-2) 25%,#fff 37%,var(--cream-2) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
 @keyframes shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
 
+/* ---------- product scenes ---------- */
+.scene{position:relative;width:100%;aspect-ratio:1/1;max-height:230px;display:grid;place-items:center;
+  background:radial-gradient(120% 90% at 50% 0%,var(--cream-2) 0%,var(--cream) 60%);border-radius:18px;overflow:hidden;
+  touch-action:none;user-select:none;-webkit-user-select:none;margin-bottom:12px}
+.scene svg{width:100%;height:100%;display:block}
+.scene .vessel{fill:none;stroke:var(--espresso);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.scene .glass-line{stroke:rgba(36,24,18,.35);stroke-width:2;fill:none}
+.scene .liq{transition:none}
+.scene .stream{opacity:0;stroke-linecap:round;stroke-width:6;stroke-dasharray:4 5}
+.scene.pouring .stream{opacity:1;animation:streamPulse .35s linear infinite}
+@keyframes streamPulse{to{stroke-dashoffset:-9}}
+.scene .steam path{stroke:var(--ink-3);stroke-width:2.6;fill:none;stroke-linecap:round;opacity:0}
+.scene.hot.full .steam path{animation:steamUp 2.6s ease-in-out infinite}
+.scene.hot.full .steam path:nth-child(2){animation-delay:.5s}
+.scene.hot.full .steam path:nth-child(3){animation-delay:1s}
+@keyframes steamUp{0%{opacity:0;transform:translateY(6px) scaleY(.8)}30%{opacity:.5}75%{opacity:0;transform:translateY(-12px) scaleY(1.1)}100%{opacity:0}}
+.scene .ice{opacity:0;transition:opacity .3s,transform .45s cubic-bezier(.2,1.2,.4,1);transform:translateY(-14px)}
+.scene.iced .ice.on{opacity:.85;transform:none}
+.scene .garnish{opacity:0;transform:scale(.6);transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1);transform-origin:center}
+.scene.full .garnish{opacity:1;transform:none}
+.scene .bub{opacity:0}
+.scene.fizz .bub{animation:bubbles 2.2s ease-in infinite}
+@keyframes bubbles{0%{opacity:0;transform:translateY(0)}20%{opacity:.8}100%{opacity:0;transform:translateY(-26px)}}
+.scene .hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;
+  color:var(--ink-3);background:rgba(255,255,255,.75);padding:3px 10px;border-radius:20px;white-space:nowrap;pointer-events:none;
+  transition:opacity .3s}
+.scene.full .hint{opacity:0}
+.scene .pulse{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(192,122,58,0);transition:box-shadow .3s}
+.scene.pouring .pulse{box-shadow:inset 0 0 0 3px rgba(192,122,58,.25)}
+.ps-photo{width:100%;height:120px;object-fit:cover;border-radius:14px;margin-top:2px;border:1px solid var(--line)}
+.loader-scene{width:190px;max-width:52vw}
+.loader-scene .scene{aspect-ratio:1/1;background:transparent;border-radius:0;margin-bottom:0}
+.loader-scene .hint{display:none}
+
 </style>
 </head>
 <body>
@@ -449,6 +483,8 @@ a{color:inherit;text-decoration:none}
     delivered_to: ['التوصيل على', 'Deliver to'],
     pickup_from: ['الاستلام من', 'Pickup from'],
     total_items: ['الإجمالي', 'Total'],
+    hold_pour: ['دوس مطوّل على الكوباية تصب', 'Press and hold to pour'],
+    tap_serve: ['دوس على الطبق يتقدم', 'Tap to serve'],
     err_name: ['اكتب اسمك عشان ننده عليك', 'Enter your name'],
     err_phone: ['رقم الموبايل مش صح، اكتبه زي 01012345678', 'That mobile number looks wrong, e.g. 01012345678'],
     err_addr: ['اكتب العنوان بالتفصيل: الشارع والعمارة والدور', 'Add the full address: street, building, floor'],
@@ -787,6 +823,166 @@ a{color:inherit;text-decoration:none}
     if (badge) badge.textContent = n;
   }
 
+
+  /* ---------------- product scenes (inline SVG, touch driven) ---------------- */
+  var sceneSeq = 0;
+
+  function familyOf(p) {
+    var c = p.category_id;
+    if (c === 1) return { kind: 'cup', hot: true };
+    if (c === 2) return { kind: 'glass', iced: true, straw: true };
+    if (c === 3) return { kind: 'glass', iced: /مثلج/.test(p.name_ar || ''), straw: false };
+    if (c === 6) return { kind: 'glass', iced: true, straw: true };
+    if (c === 7) return { kind: 'glass', iced: true, straw: true, fizz: true };
+    if (c === 8) return { kind: 'glass', iced: true, straw: true, cream: true };
+    if (c === 4) return { kind: 'plate', food: 'dessert' };
+    if (c === 5) return { kind: 'plate', food: 'food' };
+    return { kind: 'can', fizz: true };
+  }
+
+  function liquidColor(p) {
+    var n = p.name_ar || '';
+    var map = [
+      ['مانجو', '#F2A93B'], ['برتقال', '#F0891F'], ['فراولة', '#D6425A'], ['جوافة', '#E36B7A'],
+      ['تفاح', '#E3B23C'], ['بطيخ', '#E2556B'], ['موز', '#F2D06B'], ['كوكتيل', '#E8663C'],
+      ['قصب', '#C9D46A'], ['ليمون', '#E8D44D'], ['كركديه', '#A32B4A'], ['ينسون', '#D9C27A'],
+      ['قرفة', '#B5651D'], ['زنجبيل', '#D9A63C'], ['كاموميل', '#D9A63C'], ['أخضر', '#7FA04A'],
+      ['ماتشا', '#7FA04A'], ['فستق', '#8FA85A'], ['لوتس', '#B57A3C'], ['كراميل', '#C08A4A'],
+      ['سحلب', '#F0E2CE'], ['نوتيلا', '#4A2C1A'], ['أوريو', '#4A4038'], ['فانيليا', '#F3E3D3'],
+      ['شوكولاتة', '#4A2C1A'], ['موكا', '#5A3520'], ['مياه', '#BFE3F2'], ['كوكاكولا', '#4A2412'],
+      ['سبرايت', '#CFE8C8'], ['فانتا', '#F0891F'], ['بُل', '#C9D2DE'], ['غازية', '#CFE8C8'],
+      ['شاي', '#B5651D'], ['قهوة', '#4A2C1A'], ['إسبريسو', '#3B2317']
+    ];
+    for (var i = 0; i < map.length; i++) if (n.indexOf(map[i][0]) >= 0) return map[i][1];
+    if (p.category_id === 1) return '#4A2C1A';
+    if (p.category_id === 2) return '#7A4A28';
+    return '#C08A4A';
+  }
+
+  function sceneSVG(p, opts) {
+    opts = opts || {};
+    var f = familyOf(p);
+    var col = opts.color || liquidColor(p);
+    var id = 'sc' + (++sceneSeq);
+    var cls = ['scene'];
+    if (f.hot) cls.push('hot');
+    if (f.iced) cls.push('iced');
+    if (f.fizz) cls.push('fizz');
+    var body = '';
+
+    if (f.kind === 'cup') {
+      body =
+        '<defs><clipPath id="' + id + '"><path d="M26 34 h48 v24 a24 24 0 0 1 -48 0 z"/></clipPath></defs>' +
+        '<ellipse cx="50" cy="90" rx="30" ry="5" fill="rgba(36,24,18,.10)"/>' +
+        '<g clip-path="url(#' + id + ')">' +
+          '<rect class="liq" data-y0="34" data-h0="48" x="26" y="82" width="48" height="0" fill="' + col + '"/>' +
+        '</g>' +
+        '<path class="vessel" d="M26 34 h48 v24 a24 24 0 0 1 -48 0 z"/>' +
+        '<path class="vessel" d="M74 40 h7 a9 9 0 0 1 0 18 h-7"/>' +
+        '<g class="steam"><path d="M40 26 c0 -5 4 -5 4 -10"/><path d="M50 23 c0 -6 4 -6 4 -12"/><path d="M60 26 c0 -5 4 -5 4 -10"/></g>' +
+        '<g class="garnish"><circle cx="62" cy="36" r="3.4" fill="#C08A4A"/></g>';
+    } else if (f.kind === 'glass') {
+      var dome = f.cream ? '<path class="garnish" d="M34 30 q16 -18 32 0 q-6 6 -16 6 q-10 0 -16 -6 z" fill="#FBF3E9" stroke="#E7DCCC" stroke-width="1.2"/>' : '';
+      var straw = f.straw ? '<path d="M62 20 l-6 26" stroke="#C07A3A" stroke-width="4.5" stroke-linecap="round"/>' : '';
+      body =
+        '<defs><clipPath id="' + id + '"><path d="M31 30 L36 92 q0 5 5 5 h18 q5 0 5 -5 L69 30 z"/></clipPath></defs>' +
+        '<ellipse cx="50" cy="98" rx="24" ry="4" fill="rgba(36,24,18,.10)"/>' +
+        '<g clip-path="url(#' + id + ')">' +
+          '<rect class="liq" data-y0="30" data-h0="67" x="31" y="97" width="38" height="0" fill="' + col + '"/>' +
+          '<g class="ice"><rect x="38" y="58" width="12" height="12" rx="2.5" fill="rgba(255,255,255,.65)" stroke="rgba(255,255,255,.9)" stroke-width="1"/>' +
+          '<rect x="52" y="46" width="11" height="11" rx="2.5" fill="rgba(255,255,255,.55)" stroke="rgba(255,255,255,.85)" stroke-width="1"/>' +
+          '<rect x="44" y="72" width="10" height="10" rx="2.5" fill="rgba(255,255,255,.5)" stroke="rgba(255,255,255,.8)" stroke-width="1"/></g>' +
+          '<g class="bub"><circle cx="45" cy="80" r="1.8" fill="rgba(255,255,255,.75)"/><circle cx="56" cy="70" r="1.5" fill="rgba(255,255,255,.7)"/><circle cx="50" cy="86" r="1.3" fill="rgba(255,255,255,.6)"/></g>' +
+        '</g>' +
+        '<path class="vessel" d="M31 30 L36 92 q0 5 5 5 h18 q5 0 5 -5 L69 30 z"/>' +
+        '<path class="glass-line" d="M31 30 h38"/>' + straw + dome +
+        '<g class="garnish"><circle cx="63" cy="34" r="4" fill="#F2C14E" stroke="#D9A63C" stroke-width="1"/></g>';
+    } else if (f.kind === 'can') {
+      body =
+        '<defs><clipPath id="' + id + '"><rect x="36" y="24" width="28" height="62" rx="6"/></clipPath></defs>' +
+        '<ellipse cx="50" cy="90" rx="20" ry="4" fill="rgba(36,24,18,.10)"/>' +
+        '<g clip-path="url(#' + id + ')"><rect class="liq" data-y0="24" data-h0="62" x="36" y="86" width="28" height="0" fill="' + col + '"/>' +
+        '<g class="bub"><circle cx="45" cy="76" r="1.7" fill="rgba(255,255,255,.7)"/><circle cx="55" cy="64" r="1.4" fill="rgba(255,255,255,.6)"/></g></g>' +
+        '<rect class="vessel" x="36" y="24" width="28" height="62" rx="6"/>' +
+        '<path class="vessel" d="M36 34 h28"/>' +
+        '<g class="garnish"><path d="M56 18 l6 -8" stroke="#8B7A6B" stroke-width="2.6" stroke-linecap="round"/></g>';
+    } else {
+      var item = f.food === 'food'
+        ? '<g class="garnish"><path d="M34 56 l16 -14 l16 14 z" fill="#E8C79B" stroke="#C08A4A" stroke-width="2"/><path d="M34 66 l16 -14 l16 14 z" fill="#F3E3D3" stroke="#C08A4A" stroke-width="2"/></g>'
+        : '<g class="garnish"><path d="M38 68 v-22 q0 -6 6 -6 h12 q6 0 6 6 v22 z" fill="#8B5A2B" stroke="#5A3520" stroke-width="2"/><path d="M38 52 h24" stroke="#FBF3E9" stroke-width="3"/><circle cx="50" cy="34" r="3" fill="#B3402F"/></g>';
+      body =
+        '<ellipse cx="50" cy="72" rx="34" ry="10" fill="#F3EBE0" stroke="#E7DCCC" stroke-width="2"/>' +
+        '<ellipse cx="50" cy="70" rx="24" ry="6" fill="#fff" opacity=".6"/>' + item;
+    }
+
+    return '<div class="' + cls.join(' ') + '" data-scene="1">' +
+      '<svg viewBox="0 0 100 104" aria-hidden="true">' + body + '</svg>' +
+      '<div class="pulse"></div>' +
+      '<div class="hint">' + esc(opts.hint || (f.kind === 'plate' ? t('tap_serve') : t('hold_pour'))) + '</div>' +
+    '</div>';
+  }
+
+  function bindScene(root, opts) {
+    if (!root) return;
+    opts = opts || {};
+    var liq = root.querySelector('.liq');
+    if (!liq) return;
+    var y0 = Number(liq.getAttribute('data-y0'));
+    var h0 = Number(liq.getAttribute('data-h0'));
+    var lvl = 0, pouring = false, raf = null, auto = !!opts.auto;
+
+    function set(v) {
+      lvl = Math.max(0, Math.min(1, v));
+      liq.setAttribute('y', String(y0 + h0 * (1 - lvl)));
+      liq.setAttribute('height', String(Math.max(0.5, h0 * lvl)));
+      root.classList.toggle('full', lvl > 0.9);
+      if (lvl > 0.15) {
+        var ice = root.querySelectorAll('.ice');
+        for (var i = 0; i < ice.length; i++) ice[i].classList.add('on');
+      }
+    }
+    function tick() {
+      if (!pouring) return;
+      set(lvl + 0.02);
+      if (lvl < 1) raf = requestAnimationFrame(tick);
+      else { pouring = false; root.classList.remove('pouring'); }
+    }
+    function start(ev) {
+      if (auto) return;
+      ev.preventDefault();
+      pouring = true;
+      root.classList.add('pouring');
+      if (lvl >= 1) set(0);
+      raf = requestAnimationFrame(tick);
+    }
+    function stop() {
+      pouring = false;
+      root.classList.remove('pouring');
+      if (raf) { cancelAnimationFrame(raf); raf = null; }
+    }
+    function drag(ev) {
+      if (auto || !pouring) return;
+      var r = root.getBoundingClientRect();
+      var rel = 1 - ((ev.clientY - r.top) / r.height);
+      set(Math.max(0.05, Math.min(1, rel * 1.15)));
+    }
+    root.addEventListener('pointerdown', start);
+    root.addEventListener('pointerup', stop);
+    root.addEventListener('pointerleave', stop);
+    root.addEventListener('pointercancel', stop);
+    root.addEventListener('pointermove', drag);
+    if (auto) {
+      root.classList.add('pouring');
+      var t0 = Date.now();
+      (function loop() {
+        var p = Math.min(1, (Date.now() - t0) / 1100);
+        set(0.08 + p * 0.55);
+        if (p < 1) requestAnimationFrame(loop);
+        else { root.classList.remove('pouring'); root.classList.add('full'); set(0.72); }
+      })();
+    }
+  }
+
   /* ---------------- product sheet ---------------- */
   function openProduct(id) {
     var p = productById(id);
@@ -830,7 +1026,7 @@ a{color:inherit;text-decoration:none}
         '<div class="sheet-head"><div class="sheet-title">' + esc(name(p)) + '</div>' +
           '<button class="sheet-close" data-act="closesheet">' + icon('x') + '</button></div>' +
         '<div class="sheet-body">' +
-          (p.image_url ? '<img class="ps-img" alt="' + esc(name(p)) + '" src="' + esc(p.image_url) + '" />' : '') +
+          sceneSVG(p, {}) +
           '<div class="ps-name">' + esc(name(p)) + '</div>' +
           (desc(p) ? '<div class="ps-desc">' + esc(desc(p)) + '</div>' : '') +
           '<div class="ps-meta"><span class="ps-price num">' + money(sheetUnitPrice(s)) + '</span></div>' +
@@ -944,6 +1140,7 @@ a{color:inherit;text-decoration:none}
     if (!root) return;
     if (!state.sheet) { root.innerHTML = ''; document.body.style.overflow = ''; return; }
     root.innerHTML = state.sheet.kind === 'cart' ? renderCartSheet() : renderProductSheet();
+    if (state.sheet && state.sheet.kind === 'product') bindScene(root.querySelector('.scene'));
     document.body.style.overflow = 'hidden';
   }
   function closeSheet() {
@@ -1275,27 +1472,14 @@ a{color:inherit;text-decoration:none}
 
   /* ---------------- loader + skeletons ---------------- */
   function renderLoader() {
-    return '<div class="loader">' +
-      '<div class="cup-wrap">' +
-        '<svg class="cup-svg" viewBox="0 0 100 100" aria-hidden="true">' +
-          '<defs><linearGradient id="coffeeGrad" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0%" stop-color="#8B5A2B"/><stop offset="100%" stop-color="#3B2317"/></linearGradient></defs>' +
-          '<clipPath id="cupClip"><path d="M22 34 h50 v26 a25 25 0 0 1 -50 0 z"/></clipPath>' +
-          '<g clip-path="url(#cupClip)"><rect class="cup-fill" x="22" y="34" width="50" height="52" fill="#4A2C1A"/></g>' +
-          '<path class="cup-body" d="M22 34 h50 v26 a25 25 0 0 1 -50 0 z"/>' +
-          '<path class="cup-body" d="M72 40 h7 a9 9 0 0 1 0 18 h-7"/>' +
-          '<path class="steam s1" d="M38 26 c0 -5 4 -5 4 -10"/>' +
-          '<path class="steam s2" d="M50 24 c0 -6 4 -6 4 -12"/>' +
-          '<path class="steam s3" d="M62 26 c0 -5 4 -5 4 -10"/>' +
-        '</svg>' +
-      '</div>' +
-    '</div>' +
-    '<div class="skel-wrap">' +
-      [1,2,3,4,5].map(function () {
-        return '<div class="skel"><div class="skel-img shimmer"></div>' +
-          '<div class="skel-lines"><div class="skel-l1 shimmer"></div><div class="skel-l2 shimmer"></div><div class="skel-l3 shimmer"></div></div></div>';
-      }).join('') +
-    '</div>';
+    var demo = { category_id: 1, name_ar: 'إسبريسو' };
+    return '<div class="loader"><div class="loader-scene">' + sceneSVG(demo, { auto: true, hint: ' ' }) + '</div></div>' +
+      '<div class="skel-wrap">' +
+        [1, 2, 3, 4, 5, 6].map(function () {
+          return '<div class="skel"><div class="skel-img shimmer"></div>' +
+            '<div class="skel-lines"><div class="skel-l1 shimmer"></div><div class="skel-l2 shimmer"></div><div class="skel-l3 shimmer"></div></div></div>';
+        }).join('') +
+      '</div>';
   }
 
   /* last good menu, so a slow or failed refresh never hides the shop */
@@ -1321,6 +1505,7 @@ a{color:inherit;text-decoration:none}
         (state.error ? '<div style="text-align:center;margin-top:-30px;padding:0 20px 40px">' +
           '<div class="tiny" style="color:var(--red);font-weight:700">' + esc(t('load_err')) + '</div>' +
           '<button class="btn ghost" style="width:auto;padding:0 22px;height:44px;margin:12px auto 0" data-act="reload">' + esc(t('retry')) + '</button></div>' : '');
+      bindScene(app.querySelector('.loader .scene'), { auto: true });
       return;
     }
     app.innerHTML = renderHeader() + renderHero() + renderToolbar() + renderMenu() + renderFooter() + renderCartBar();
