@@ -1143,7 +1143,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       </nav>
       <div className="sidebar-foot">
         <div className="sb-user">
-          <div className="avatar">${(profile?.full_name || 'U').slice(0, 1)}</div>
+          <div className="avatar">${(profile?.email || profile?.full_name || 'U').slice(0, 1).toUpperCase()}</div>
           <div style=${{ flex: 1, minWidth: 0 }}>
             <div className="sb-user-name">${profile?.full_name || '—'}</div>
             <div className="sb-user-role">${t(role)}</div>
@@ -1180,7 +1180,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
         <${Icon} name=${theme === 'light' ? 'Moon' : 'Sun'} /></button>
       <a className="icon-btn" href="#/orders" title=${t('orders')}><${Icon} name="Bell" /></a>
       <div className="row" style=${{ gap: 8, paddingInlineStart: 6 }}>
-        <div className="avatar" style=${{ width: 36, height: 36, background: 'linear-gradient(145deg,#C07A3A,#A8652B)', color: '#fff' }}>${(profile?.full_name || 'U').slice(0, 1)}</div>
+        <div className="avatar" style=${{ width: 36, height: 36, background: 'linear-gradient(145deg,#C07A3A,#A8652B)', color: '#fff' }}>${(profile?.email || profile?.full_name || 'U').slice(0, 1).toUpperCase()}</div>
       </div>
     </header>`;
   }
