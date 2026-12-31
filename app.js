@@ -932,7 +932,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
         </div>` : html`<div className="card"><${EmptyState} icon="SearchX" title=${t('no_results')} sub=${t('search_products')} /></div>`}
       </div>
 
-      <div className="card cart">
+      <div className="card cart" id="pos-cart">
         <div className="card-head" style=${{ padding: '14px 16px' }}>
           <div style=${{ flex: 1 }}><div className="card-title">${t('cart')}</div>
             <div className="card-sub">${cart.reduce((s, l) => s + l.qty, 0)} ${t('items_count')}</div></div>
@@ -966,6 +966,13 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
         </div>
       </div>
 
+      ${cart.length ? html`<div className="mobile-cart-bar no-print">
+        <div>
+          <div className="tiny">${cart.reduce((s, l) => s + l.qty, 0)} ${t('items_count')}</div>
+          <div className="num bold" style=${{ fontSize: 17 }}>${money(total, lang)}</div>
+        </div>
+        <${Button} variant="soft" icon="ShoppingBag" onClick=${() => { const el = document.getElementById('pos-cart'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>${t('cart')}<//>
+      </div>` : null}
       ${pick ? html`<${PickModal} product=${pick} onClose=${() => setPick(null)} onAdd=${(size, extras, note) => { addLine(pick, size, extras, note); setPick(null); }} />` : null}
       ${checkout ? html`<${CheckoutModal} total=${total} lang=${lang} t=${t} busy=${busy} onClose=${() => setCheckout(false)} onPay=${placeOrder} type=${type} customer=${customer} setCustomer=${setCustomer} phone=${phone} setPhone=${setPhone} address=${address} setAddress=${setAddress} notes=${notes} setNotes=${setNotes} />` : null}
       ${receipt ? html`<${ReceiptModal} data=${receipt} settings=${settings} onClose=${() => setReceipt(null)} />` : null}
