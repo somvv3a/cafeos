@@ -231,6 +231,10 @@ const T = {
   no_results: ['مفيش نتايج', 'No results'],
   clear_filters: ['مسح الفلاتر', 'Clear filters'],
   refresh: ['تحديث', 'Refresh'],
+  in_stock: ['متوفر', 'In stock'],
+  sold_out: ['خلصان', 'Sold out'],
+  paused: ['موقوف', 'Paused'],
+  visible_in_menu: ['ظاهر في المنيو', 'Shown on menu'],
   sort: ['الترتيب', 'Sort'],
   on_shift: ['على الوردية', 'On shift'],
   view: ['عرض', 'View']
@@ -389,6 +393,15 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     return html`<div className="input-group"><${Icon} name=${icon} /><input className="input" value=${value} placeholder=${placeholder} onChange=${e => onChange(e.target.value)} /></div>`;
   }
 
+  function DateField({ value, onChange, lang }) {
+    const d = value ? new Date(value + 'T12:00:00') : null;
+    const label = d ? d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+    return html`<label className="date-field">
+      <${Icon} name="Calendar" size=${15} /><span>${label}</span>
+      <input type="date" value=${value || ''} onChange=${e => onChange(e.target.value)} />
+    </label>`;
+  }
+
   function Badge({ tone = 'gray', children, dot }) {
     return html`<span className=${`badge badge-${tone}`}>${dot ? html`<span className="badge-dot" />` : null}${children}</span>`;
   }
@@ -540,7 +553,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       <div style=${{ width: p + '%', height: '100%', borderRadius: 8, background: color, transition: 'width .5s cubic-bezier(.2,.9,.3,1)' }} /></div>`;
   }
 
-  window.UI = { Icon, Button, Field, Input, Textarea, Select, SearchInput, Badge, StatusBadge, Modal, EmptyState, Skeleton, PageSkeleton, toast, Toasts, AreaChart, BarChart, DonutChart, StatCard, Tabs, Progress, STATUS_TONE };
+  window.UI = { Icon, Button, Field, Input, Textarea, Select, SearchInput, DateField, Badge, StatusBadge, Modal, EmptyState, Skeleton, PageSkeleton, toast, Toasts, AreaChart, BarChart, DonutChart, StatCard, Tabs, Progress, STATUS_TONE };
 })();
 /* CafeOS pages: login, dashboard */
 (function () {
@@ -1017,9 +1030,9 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       footer=${html`<${Button} variant="ghost" onClick=${onClose}>${t('close')}<//><${Button} icon="Printer" onClick=${() => window.print()}>${t('print')}<//>`}>
       <div className="receipt" id="receipt">
         <div className="r-title">${settings.cafe_name}</div>
-        <div style=${{ textAlign: 'center', fontSize: 11 }}>${settings.address || ''}<br />${settings.phone || ''}</div>
+        <div style=${{ textAlign: 'center', fontSize: 11 }}><span dir="rtl">${settings.address || ''}</span><br /><span dir="ltr">${settings.phone || ''}</span></div>
         <hr />
-        <div className="r-line"><span>${t('order_no')} #${data.order_number || data.id}</span><span>${fmtTime(data.created_at || new Date())}</span></div>
+        <div className="r-line"><span>${t('order_no')} <span dir="ltr">#${data.order_number || data.id}</span></span><span dir="ltr">${fmtTime(data.created_at || new Date())}</span></div>
         <div className="r-line"><span>${t(data.type)}</span><span>${data.payment_method ? t(data.payment_method) : ''}</span></div>
         <hr />
         ${data.items.map((it, i) => html`<div key=${i} className="r-line"><span>${it.qty}× ${it.name}${it.size ? ' (' + it.size + ')' : ''}</span><span>${Number(it.line_total).toFixed(2)}</span></div>`)}
@@ -1043,7 +1056,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
 (function () {
   const html = window.html;
   const { useState, useEffect, useMemo } = React;
-  const { Icon, Button, Field, Input, Select, Textarea, Badge, StatusBadge, Modal, EmptyState, PageSkeleton, toast, Tabs, SearchInput } = UI;
+  const { Icon, Button, Field, Input, Select, Textarea, Badge, StatusBadge, Modal, EmptyState, PageSkeleton, toast, Tabs, SearchInput, DateField } = UI;
   const { money, fmtNum, fmtTime, fmtDateTime, cls, todayISO, daysAgoISO } = APP;
   const useLang = APP.useLang;
   const useAuth = () => React.useContext(window.AuthCtx);
@@ -1079,8 +1092,8 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
         <select className="select" style=${{ width: 150 }} value=${type} onChange=${e => setType(e.target.value)}>
           <option value="all">${t('all')}</option>${['dine_in', 'takeaway', 'delivery'].map(x => html`<option key=${x} value=${x}>${t(x)}</option>`)}
         </select>
-        <input className="input" type="date" style=${{ width: 150 }} value=${from} onChange=${e => setFrom(e.target.value)} />
-        <input className="input" type="date" style=${{ width: 150 }} value=${to} onChange=${e => setTo(e.target.value)} />
+        <${DateField} value=${from} onChange=${setFrom} lang=${lang} />
+        <${DateField} value=${to} onChange=${setTo} lang=${lang} />
         <div style=${{ width: 220 }}><${SearchInput} value=${q} onChange=${v => setQ(v)} placeholder=${t('search')} /></div>
         <${Button} variant="ghost" icon="RefreshCw" onClick=${() => load()}>${t('filter')}<//>
       </div>
@@ -1308,8 +1321,8 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
               <td className="num muted small">${money(p.cost, lang)}</td>
               <td className="small muted">${(p.product_sizes || []).map(s => s.name).join(' / ') || '—'}</td>
               <td><div className="row" style=${{ gap: 5 }}>
-                <button className="btn btn-sm" style=${{ padding: '3px 9px', background: p.active ? 'var(--green-soft)' : 'var(--cream-2)', color: p.active ? 'var(--green)' : 'var(--ink-3)' }} onClick=${() => toggle(p, 'active')}>${p.active ? t('active') : t('inactive')}</button>
-                <button className="btn btn-sm" style=${{ padding: '3px 9px', background: p.available ? 'var(--caramel-soft)' : 'var(--cream-2)', color: p.available ? 'var(--caramel-2)' : 'var(--ink-3)' }} onClick=${() => toggle(p, 'available')}>${p.available ? t('available_now') : t('unavailable')}</button>
+                <button className="btn btn-sm" title=${t('visible_in_menu')} style=${{ padding: '3px 9px', gap: 4, background: p.active ? 'var(--green-soft)' : 'var(--cream-2)', color: p.active ? 'var(--green)' : 'var(--ink-3)' }} onClick=${() => toggle(p, 'active')}><${Icon} name=${p.active ? 'Eye' : 'EyeOff'} size=${12} />${p.active ? t('active') : t('paused')}</button>
+                <button className="btn btn-sm" title=${t('in_stock')} style=${{ padding: '3px 9px', gap: 4, background: p.available ? 'var(--caramel-soft)' : 'var(--red-soft)', color: p.available ? 'var(--caramel-2)' : 'var(--red)' }} onClick=${() => toggle(p, 'available')}><${Icon} name=${p.available ? 'PackageCheck' : 'PackageX'} size=${12} />${p.available ? t('in_stock') : t('sold_out')}</button>
               </div></td>
               <td><div className="row" style=${{ gap: 6, justifyContent: 'flex-end' }}>
                 <button className="icon-btn" style=${{ width: 30, height: 30 }} onClick=${() => setEditing(p)}><${Icon} name="Pencil" size=${14} /></button>
@@ -1683,7 +1696,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
 (function () {
   const html = window.html;
   const { useState, useEffect, useMemo } = React;
-  const { Icon, Button, Field, Input, Textarea, Select, Badge, Modal, EmptyState, PageSkeleton, toast, StatCard, AreaChart, BarChart, DonutChart, Progress, Tabs, StatusBadge } = UI;
+  const { Icon, Button, Field, Input, Textarea, Select, Badge, Modal, EmptyState, PageSkeleton, toast, StatCard, AreaChart, BarChart, DonutChart, Progress, Tabs, StatusBadge, DateField } = UI;
   const { money, fmtNum, fmtDate, fmtTime, fmtDateTime, pct, cls, todayISO, daysAgoISO, startOfDay, shortMoney } = APP;
   const useLang = APP.useLang;
   const useAuth = () => React.useContext(window.AuthCtx);
@@ -1954,8 +1967,8 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
         <div className="pill-toggle">
           ${[['today', t('today')], ['7', t('last_7')], ['30', t('last_30')], ['90', t('monthly')]].map(([k, l]) => html`<button key=${k} className=${preset === k ? 'on' : ''} onClick=${() => applyPreset(k)}>${l}</button>`)}
         </div>
-        <input className="input" type="date" style=${{ width: 150 }} value=${from} onChange=${e => { setFrom(e.target.value); setPreset('custom'); }} />
-        <input className="input" type="date" style=${{ width: 150 }} value=${to} onChange=${e => { setTo(e.target.value); setPreset('custom'); }} />
+        <${DateField} value=${from} onChange=${v => { setFrom(v); setPreset('custom'); }} lang=${lang} />
+        <${DateField} value=${to} onChange=${v => { setTo(v); setPreset('custom'); }} lang=${lang} />
         <div style=${{ flex: 1 }} />
         <${Button} variant="ghost" icon="FileSpreadsheet" onClick=${exportCSV}>${t('export_csv')}<//>
         <${Button} variant="dark" icon="Printer" onClick=${() => window.print()}>${t('export_pdf')}<//>
