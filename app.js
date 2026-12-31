@@ -265,8 +265,9 @@ const shortMoney = (n) => { const v = Number(n || 0); return v >= 1000 ? (v / 10
 const fmtDate = (d, lang = 'ar') => new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: '2-digit', month: 'short' });
 const fmtTime = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const fmtDateTime = (d, lang = 'ar') => `${fmtDate(d, lang)} · ${fmtTime(d)}`;
-const todayISO = () => new Date().toISOString().slice(0, 10);
-const daysAgoISO = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+const localISO = (d) => { const off = d.getTimezoneOffset(); return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10); };
+const todayISO = () => localISO(new Date());
+const daysAgoISO = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localISO(d); };
 const startOfDay = (iso) => new Date(iso + 'T00:00:00');
 const pct = (a, b) => (b ? ((a - b) / b) * 100 : 0);
 const cls = (...a) => a.filter(Boolean).join(' ');

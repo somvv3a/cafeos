@@ -351,7 +351,7 @@ a{color:inherit;text-decoration:none}
     hero_kicker: ['قهوة مختصة · بنها', 'Specialty coffee · Banha'],
     hero_desc: ['قهوة محمّصة عندنا، حلويات طازة كل يوم، وتوصيل لحد باب البيت.', 'Coffee roasted in house, pastries baked daily, delivered to your door.'],
     chip_delivery: ['توصيل مجاني داخل بنها', 'Free delivery in Banha'],
-    chip_hours: ['يومياً ٨ ص – ١٢ م', 'Daily 8am – 12am'],
+    chip_hours: ['يومياً ٨ ص – ٢ ص', 'Daily 8am – 2am'],
     search: ['دوّر على حاجة تحبها…', 'Search the menu…'],
     all: ['الكل', 'All'],
     sold_out: ['خلصان', 'Sold out'],
@@ -406,7 +406,7 @@ a{color:inherit;text-decoration:none}
     again: ['اطلب حاجة تانية', 'Order something else'],
     done_note: ['لو حصل أي تغيير هنتصل بيك على رقمك. الأوردر بيظهر في شاشة الكاشير عندنا في نفس اللحظة.', 'If anything changes we will call you. The order shows on our counter screen instantly.'],
     cancelled_note: ['الأوردر ده اتلغى. كلّمنا لو محتاج تعرف السبب.', 'This order was cancelled. Call us if you need to know why.'],
-    foot_hours: ['يومياً ٨ ص – ١٢ م', 'Daily 8am – 12am'],
+    foot_hours: ['يومياً ٨ ص – ٢ ص', 'Daily 8am – 2am'],
     foot_call: ['كلّمنا', 'Call us'],
     foot_map: ['مكاننا', 'Find us'],
     powered: ['مدعوم بـ CafeOS', 'Powered by CafeOS'],
@@ -572,7 +572,7 @@ a{color:inherit;text-decoration:none}
   /* ---------------- header / hero / toolbar ---------------- */
   function isOpenNow() {
     var h = new Date().getHours();
-    return h >= 8 && h < 24;
+    return h >= 8 || h < 2;
   }
 
   function renderHeader() {
@@ -666,7 +666,7 @@ a{color:inherit;text-decoration:none}
           '<div class="item-desc">' + esc(desc(p)) + '</div>' +
           '<div class="item-foot">' +
             '<span class="item-price">' + priceLabel(p) + '</span>' +
-            (out ? '' : '<button class="add-btn ' + (qn ? 'qty-btn' : '') + '" data-act="quickadd" data-id="' + p.id + '">' + (qn ? '<span class="num" style="font-size:13px;font-weight:800">' + qn + '</span>' : icon('plus')) + '</button>') +
+            (out ? '' : '<button class="add-btn ' + (qn ? 'qty-btn' : '') + '" data-act="quickadd" data-id="' + p.id + '" aria-label="' + esc((state.lang === 'ar' ? 'أضف ' : 'Add ') + name(p)) + '">' + (qn ? '<span class="num" style="font-size:13px;font-weight:800">' + qn + '</span>' : icon('plus')) + '</button>') +
           '</div>' +
         '</div>' +
       '</article>';
@@ -958,7 +958,8 @@ a{color:inherit;text-decoration:none}
           '</div>' +
           '<div class="ticket-items" id="tk-items">' + (o.items || []).map(function (i) {
             return '<div class="ti"><span class="ti-q num">' + i.qty + '×</span>' +
-              '<span class="ti-n">' + esc(i.name) + (i.size ? ' <span class="muted tiny">· ' + esc(i.size) + '</span>' : '') + '</span>' +
+              '<span class="ti-n">' + esc(i.name) + (i.size ? ' <span class="muted tiny">· ' + esc(i.size) + '</span>' : '') +
+              ((i.extras || []).length ? '<div class="tiny muted">+ ' + esc(i.extras.join('، ')) + '</div>' : '') + '</span>' +
               '<span class="ti-p num">' + money(i.line_total) + '</span></div>';
           }).join('') + '</div>' +
           '<div class="ticket-total"><span>' + esc(t('total')) + '</span><span class="num">' + money(o.total) + '</span></div>' +
@@ -1077,7 +1078,10 @@ a{color:inherit;text-decoration:none}
         customer_name: f.name,
         customer_address: payload.customer_address,
         items: state.cart.map(function (i) {
-          return { name: i.name, size: i.size, qty: i.qty, line_total: i.line_total * i.qty };
+          return {
+            name: i.name, size: i.size, qty: i.qty, line_total: i.line_total * i.qty,
+            extras: (i.extras || []).map(function (e) { return state.lang === 'ar' ? e.name_ar : e.name_en; })
+          };
         })
       };
       try { localStorage.setItem('cafeos_pub_last', JSON.stringify(state.last)); } catch (e) {}
