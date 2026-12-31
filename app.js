@@ -632,6 +632,12 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
                 <span className="small bold">${d.role}</span><span className="tiny muted num">${d.email}</span></button>`)}
             </div>
           </div>
+          <div style=${{ marginTop: 16, textAlign: 'center' }}>
+            <a href="order.html" className="tiny bold" style=${{ color: 'var(--caramel-2)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <${Icon} name="ExternalLink" size=${13} />
+              ${lang === 'ar' ? 'صفحة الطلبات للعميل' : 'Customer ordering page'}
+            </a>
+          </div>
         </form>
       </div>
     </div>`;
@@ -1083,6 +1089,8 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     const [from, setFrom] = useState(daysAgoISO(6));
     const [to, setTo] = useState(todayISO());
     const [q, setQ] = useState('');
+    const [onlineOnly, setOnlineOnly] = useState(false);
+    const [live, setLive] = useState(0);
     const [openId, setOpenId] = useState(params?.get('order') ? Number(params.get('order')) : null);
 
     const load = async () => {
@@ -1092,11 +1100,27 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     useEffect(() => {
       const id = setTimeout(() => { load().catch(e => { console.error(e); setRows([]); }); }, q ? 350 : 0);
       return () => clearTimeout(id);
-    }, [status, type, from, to, q]);
+    }, [status, type, from, to, q, live]);
     useEffect(() => { if (params && params.get('order')) setOpenId(Number(params.get('order'))); }, [params && params.get('order')]);
+    useEffect(() => {
+      let ch;
+      try {
+        ch = sb.channel('orders-live')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (p) => {
+            const o = p.new || {};
+            if (o.channel === 'online') {
+              toast((lang === 'ar' ? 'أوردر أونلاين جديد ' : 'New online order ') + '#' + (o.order_number || o.id));
+            }
+            setLive(x => x + 1);
+          })
+          .subscribe();
+      } catch (e) { console.error(e); }
+      return () => { try { if (ch) sb.removeChannel(ch); } catch (e) {} };
+    }, []);
 
     if (!rows) return html`<div className="page"><${PageSkeleton} /></div>`;
     const counts = rows.reduce((a, o) => { a[o.status] = (a[o.status] || 0) + 1; return a; }, {});
+    const shown = onlineOnly ? rows.filter(o => o.channel === 'online') : rows;
 
     return html`<div className="page">
       <div className="row wrap" style=${{ gap: 10, marginBottom: 16 }}>
@@ -1110,17 +1134,20 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
         </select>
         <${DateField} value=${from} onChange=${setFrom} lang=${lang} />
         <${DateField} value=${to} onChange=${setTo} lang=${lang} />
+        <button className=${'cat-chip ' + (onlineOnly ? 'on' : '')} onClick=${() => setOnlineOnly(v => !v)} style=${{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <${Icon} name="Globe" size=${14} />${lang === 'ar' ? 'أونلاين' : 'Online'}</button>
         <div style=${{ width: 220 }}><${SearchInput} value=${q} onChange=${v => setQ(v)} placeholder=${t('search')} /></div>
         <${Button} variant="ghost" icon="RefreshCw" onClick=${() => load()}>${t('filter')}<//>
       </div>
 
       <div className="card">
         <div className="card-head"><div style=${{ flex: 1 }}><div className="card-title">${t('orders')}</div>
-          <div className="card-sub">${rows.length} ${t('orders_count')}</div></div></div>
-        ${rows.length ? html`<div className="table-wrap"><table className="tbl">
+          <div className="card-sub">${shown.length} ${t('orders_count')}</div></div></div>
+        ${shown.length ? html`<div className="table-wrap"><table className="tbl">
           <thead><tr><th>${t('order_no')}</th><th>${t('type')}</th><th>${t('customer')}</th><th>${t('items')}</th><th>${t('total')}</th><th>${t('payment')}</th><th>${t('status')}</th><th>${t('time')}</th></tr></thead>
-          <tbody>${rows.map(o => html`<tr key=${o.id} style=${{ cursor: 'pointer' }} onClick=${() => setOpenId(o.id)}>
-            <td className="cell-main num">#${o.order_number || o.id}</td>
+          <tbody>${shown.map(o => html`<tr key=${o.id} style=${{ cursor: 'pointer' }} onClick=${() => setOpenId(o.id)}>
+            <td className="cell-main num">#${o.order_number || o.id}
+              ${o.channel === 'online' ? html`<span className="badge badge-caramel" style=${{ marginInlineStart: 6, fontSize: 10 }}>${lang === 'ar' ? 'أونلاين' : 'Online'}</span>` : null}</td>
             <td><span className="row" style=${{ gap: 6 }}><${Icon} name=${TYPE_ICON[o.type]} size=${15} className="muted" /><span className="small">${t(o.type)}</span></span></td>
             <td className="small">${o.customer_name || html`<span className="muted">${t('walk_in')}</span>`}</td>
             <td className="muted small">${(o.order_items || []).length}</td>
@@ -1158,6 +1185,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
           <div className="row wrap" style=${{ gap: 8, marginBottom: 14 }}>
             <${StatusBadge} status=${o.status} t=${t} />
             <${Badge} tone="gray">${t(o.type)}<//>
+            ${o.channel === 'online' ? html`<${Badge} tone="caramel">${lang === 'ar' ? 'أوردر أونلاين' : 'Online order'}<//>` : null}
             ${o.cafe_tables?.label ? html`<${Badge} tone="caramel">${o.cafe_tables.label}<//>` : null}
             <span className="muted small">${fmtDateTime(o.created_at, lang)}</span>
           </div>
