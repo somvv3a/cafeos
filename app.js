@@ -635,9 +635,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       })();
     }, []);
 
-    if (!orders) return html`<div className="page"><${PageSkeleton} /></div>`;
-
-    const valid = orders.filter(o => o.status !== 'cancelled');
+    const valid = (orders || []).filter(o => o.status !== 'cancelled');
     const dayKey = (d) => new Date(d).toISOString().slice(0, 10);
     const today = todayISO();
     const tOrders = valid.filter(o => dayKey(o.created_at) === today);
@@ -650,6 +648,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
 
     // series
     const series = useMemo(() => {
+      if (!orders) return [];
       const days = range;
       const out = [];
       for (let i = days - 1; i >= 0; i--) {
@@ -661,6 +660,7 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     }, [orders, range, lang]);
 
     const weekSeries = useMemo(() => {
+      if (!orders) return [];
       const out = [];
       for (let w = 5; w >= 0; w--) {
         let total = 0;
@@ -671,18 +671,21 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
     }, [orders, lang]);
 
     const best = useMemo(() => {
+      if (!orders) return [];
       const m = new Map();
       valid.forEach(o => (o.order_items || []).forEach(it => m.set(it.name, (m.get(it.name) || 0) + Number(it.qty || 0))));
       return [...m.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty).slice(0, 5);
     }, [orders]);
 
     const paySplit = useMemo(() => {
+      if (!orders) return [];
       const m = { cash: 0, card: 0, wallet: 0 };
       tOrders.forEach(o => { if (o.payment_method) m[o.payment_method] += Number(o.total || 0); });
       const colors = { cash: '#2F7D5D', card: '#C07A3A', wallet: '#3B5C8A' };
       return Object.entries(m).map(([k, v]) => ({ label: t(k), value: v, color: colors[k] }));
     }, [orders, lang]);
 
+    if (!orders) return html`<div className="page"><${PageSkeleton} /></div>`;
     const low = ings.filter(i => Number(i.stock) <= Number(i.reorder_level)).sort((a, b) => Number(a.stock) / (a.reorder_level || 1) - Number(b.stock) / (b.reorder_level || 1)).slice(0, 4);
     const recent = valid.slice(0, 6);
     const bestMax = best.length ? best[0].qty : 1;
