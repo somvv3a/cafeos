@@ -603,6 +603,11 @@ window.APP = { T, LangProvider, useLang, useAuth: null, money, fmtNum, fmtDate, 
       </div>
       <div className="login-form-side">
         <form className="login-card" onSubmit=${submit}>
+          <div className="mobile-brand">
+            <div className="brand-mark"><${Icon} name="Coffee" size=${21} /></div>
+            <div><div className="brand-name" style=${{ color: 'var(--ink)' }}>CafeOS</div>
+              <div className="brand-sub" style=${{ color: 'var(--ink-3)' }}>${t('app_tag')}</div></div>
+          </div>
           <div className="row" style=${{ justifyContent: 'space-between', marginBottom: 26 }}>
             <div>
               <h1 style=${{ fontSize: 26, letterSpacing: '-.03em' }}>${t('login_title')}</h1>
