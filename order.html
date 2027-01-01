@@ -1017,7 +1017,7 @@ a{color:inherit;text-decoration:none}
   function upgradeTo3D(sceneEl, p) {
     if (!USE_3D || !sceneEl || !supports3D()) return;
     sceneEl.classList.add('loading3d');
-    import('./three-scene.js').then(function (mod) {
+    import('./three-scene.js?v=8').then(function (mod) {
       if (!document.body.contains(sceneEl)) return;
       var canvas = document.createElement('canvas');
       canvas.className = 'scene3d';
