@@ -69,6 +69,12 @@ a{color:inherit;text-decoration:none}
 }
 .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(47,125,93,.16)}
 .pill.closed .dot{background:var(--red);box-shadow:0 0 0 3px rgba(179,64,47,.15)}
+.pill.unset{color:var(--muted)}
+.pill.unset .dot{background:#b9ac9c;box-shadow:0 0 0 3px rgba(185,172,156,.18)}
+.closed-note{display:flex;gap:8px;align-items:flex-start;margin:0 14px 10px;padding:10px 12px;border-radius:12px;background:rgba(179,64,47,.08);color:#8c3a2b;font-size:12.5px;font-weight:700;line-height:1.5}
+.closed-note svg{flex:0 0 16px;width:16px;height:16px;margin-top:1px}
+.closed-note span{flex:1;min-width:0}
+.btn.primary[disabled]{opacity:.55}
 .lang-btn{padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--white);font-weight:700;font-size:12px;color:var(--ink-2)}
 
 /* ---------- hero ---------- */
@@ -357,16 +363,26 @@ a{color:inherit;text-decoration:none}
 
 /* ---------- product scenes ---------- */
 .scene{position:relative;width:100%;aspect-ratio:1/1;max-height:230px;display:grid;place-items:center;
-  background:radial-gradient(120% 90% at 50% 0%,var(--cream-2) 0%,var(--cream) 60%);border-radius:18px;overflow:hidden;
-  touch-action:none;user-select:none;-webkit-user-select:none;margin-bottom:12px}
+  background:radial-gradient(115% 95% at 32% 10%,#4A3223 0%,#2C1E15 44%,#191210 78%,#100C09 100%);
+  border-radius:18px;overflow:hidden;
+  touch-action:none;user-select:none;-webkit-user-select:none;margin-bottom:12px;
+  box-shadow:inset 0 1px 0 rgba(255,214,160,.10), inset 0 -30px 50px -30px rgba(0,0,0,.65)}
+/* one warm key from the upper left, a cool rim on the right: same light as the 3D staging */
+.scene::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(58% 44% at 24% 6%,rgba(255,214,160,.22),transparent 68%),
+             radial-gradient(46% 58% at 94% 52%,rgba(150,190,255,.11),transparent 70%),
+             radial-gradient(70% 40% at 50% 104%,rgba(0,0,0,.55),transparent 70%)}
+.scene > svg{position:relative;z-index:1}
 .scene svg{width:100%;height:100%;display:block}
-.scene .vessel{fill:none;stroke:var(--espresso);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-.scene .glass-line{stroke:rgba(36,24,18,.35);stroke-width:2;fill:none}
+.scene .vessel{fill:none;stroke:#EBCBA0;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 0 2.5px rgba(216,161,94,.55)) drop-shadow(0 1.5px 1px rgba(0,0,0,.5))}
+.scene .glass-line{stroke:rgba(235,203,160,.45);stroke-width:2;fill:none}
 .scene .liq{transition:none}
 .scene .stream{opacity:0;stroke-linecap:round;stroke-width:6;stroke-dasharray:4 5}
 .scene.pouring .stream{opacity:1;animation:streamPulse .35s linear infinite}
 @keyframes streamPulse{to{stroke-dashoffset:-9}}
-.scene .steam path{stroke:var(--ink-3);stroke-width:2.6;fill:none;stroke-linecap:round;opacity:0}
+.scene .steam path{stroke:rgba(250,242,232,.62);stroke-width:2.6;fill:none;stroke-linecap:round;opacity:0;
+  filter:drop-shadow(0 0 3px rgba(255,236,210,.35))}
 .scene.hot.full .steam path{animation:steamUp 2.6s ease-in-out infinite}
 .scene.hot.full .steam path:nth-child(2){animation-delay:.5s}
 .scene.hot.full .steam path:nth-child(3){animation-delay:1s}
@@ -379,14 +395,16 @@ a{color:inherit;text-decoration:none}
 .scene.fizz .bub{animation:bubbles 2.2s ease-in infinite}
 @keyframes bubbles{0%{opacity:0;transform:translateY(0)}20%{opacity:.8}100%{opacity:0;transform:translateY(-26px)}}
 .scene .hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;
-  color:var(--ink-3);background:rgba(255,255,255,.75);padding:3px 10px;border-radius:20px;white-space:nowrap;pointer-events:none;
-  transition:opacity .3s}
+  color:#F3E5D3;background:rgba(18,12,9,.62);border:1px solid rgba(235,203,160,.18);
+  padding:3px 10px;border-radius:20px;white-space:nowrap;pointer-events:none;
+  backdrop-filter:blur(4px);transition:opacity .3s}
 .scene.full .hint{opacity:0}
-.scene .pulse{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(192,122,58,0);transition:box-shadow .3s}
-.scene.pouring .pulse{box-shadow:inset 0 0 0 3px rgba(192,122,58,.25)}
+.scene .pulse{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(216,161,94,0);transition:box-shadow .3s}
+.scene.pouring .pulse{box-shadow:inset 0 0 0 3px rgba(216,161,94,.30), inset 0 0 40px rgba(216,161,94,.10)}
 .ps-photo{width:100%;height:120px;object-fit:cover;border-radius:14px;margin-top:2px;border:1px solid var(--line)}
 .loader-scene{width:190px;max-width:52vw}
-.loader-scene .scene{aspect-ratio:1/1;background:transparent;border-radius:0;margin-bottom:0}
+.loader-scene .scene{aspect-ratio:1/1;border-radius:24px;margin-bottom:0;
+  background:radial-gradient(115% 95% at 32% 10%,#4A3223 0%,#2C1E15 44%,#191210 78%,#100C09 100%)}
 .loader-scene .hint{display:none}
 .scene .scene3d{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .45s ease}
 .scene.has3d .scene3d{opacity:1}
@@ -418,6 +436,10 @@ a{color:inherit;text-decoration:none}
   var T = {
     open_now: ['مفتوح دلوقتي', 'Open now'],
     closed_now: ['مقفول دلوقتي', 'Closed now'],
+    hours_unset: ['المواعيد لسه متحددتش', 'Hours not set yet'],
+    hours_tba: ['المواعيد هتتعلن قريباً', 'Opening hours coming soon'],
+    closed_notice: ['بنستقبل الطلبات في مواعيد العمل بس. المواعيد: ', 'We take orders during opening hours only. Hours: '],
+    closed_toast: ['المحل مقفول دلوقتي — بنستقبل الطلبات في مواعيد العمل', 'The shop is closed right now — we take orders during opening hours'],
     hero_kicker: ['قهوة مختصة · بنها', 'Specialty coffee · Banha'],
     hero_desc: ['قهوة محمّصة عندنا، حلويات طازة كل يوم، وتوصيل لحد باب البيت.', 'Coffee roasted in house, pastries baked daily, delivered to your door.'],
     chip_delivery: ['توصيل مجاني داخل بنها', 'Free delivery in Banha'],
@@ -647,14 +669,78 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ---------------- header / hero / toolbar ---------------- */
-  function isOpenNow() {
-    var h = new Date().getHours();
-    return h >= 8 || h < 2;
+  /* Opening hours belong to the server: public.shop_is_open() decides, in Africa/Cairo.
+     The browser only reads that answer, so the pill, the hero chip, the cart note and the
+     confirm button can never disagree with each other or with the order endpoint. */
+  function minutesOf(hhmm) {
+    if (!hhmm) return null;
+    var p = String(hhmm).split(':');
+    var h = Number(p[0]), m = Number(p[1]);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
+  }
+
+  function shopInfo() { return (state.menu && state.menu.hours) || {}; }
+
+  /* 'open' | 'closed' | 'unset', straight from the server. Never computed here. */
+  function shopState() {
+    var v = shopInfo().is_open;
+    if (v === true) return 'open';
+    if (v === false) return 'closed';
+    return 'unset';
+  }
+
+  var AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  function arNum(n) {
+    return String(n).split('').map(function (d) { return AR_DIGITS[Number(d)]; }).join('');
+  }
+
+  function fmtClock(hhmm) {
+    var m = minutesOf(hhmm);
+    if (m === null) return '';
+    var h24 = Math.floor(m / 60), mm = m % 60;
+    var h12 = h24 % 12; if (h12 === 0) h12 = 12;
+    if (state.lang === 'ar') {
+      return arNum(h12) + (mm ? ':' + (mm < 10 ? '٠' + AR_DIGITS[mm] : arNum(mm)) : '') + ' ' + (h24 < 12 ? 'ص' : 'م');
+    }
+    return h12 + (mm ? ':' + (mm < 10 ? '0' + mm : mm) : '') + (h24 < 12 ? 'am' : 'pm');
+  }
+
+  function hoursText() {
+    var h = (state.menu && state.menu.hours) || {};
+    if (!h.open || !h.close) return t('hours_tba');
+    return (state.lang === 'ar' ? 'يومياً ' : 'Daily ') + fmtClock(h.open) + ' – ' + fmtClock(h.close);
+  }
+
+  /* keep the state honest while the page sits open: re-read the server answer */
+  function applyHours() {
+    var pill = document.querySelector('#top .pill');
+    if (pill) {
+      var st = shopState();
+      pill.className = 'pill' + (st === 'open' ? '' : ' ' + st);
+      pill.innerHTML = '<span class="dot"></span>' +
+        esc(st === 'open' ? t('open_now') : st === 'closed' ? t('closed_now') : t('hours_unset'));
+    }
+    var chip = $('#hero-hours');
+    if (chip) chip.innerHTML = icon('clock') + esc(hoursText());
+    var foot = $('#foot-hours');
+    if (foot) foot.innerHTML = icon('clock') + esc(hoursText());
+    if (state.sheet) renderSheet();
+  }
+
+  function refreshHours() {
+    if (!state.menu) return Promise.resolve();
+    return rpc('shop_status', {}).then(function (h) {
+      if (!h) return;
+      var before = shopState();
+      state.menu.hours = h;
+      if (shopState() !== before) applyHours();
+    }).catch(function () {});
   }
 
   function renderHeader() {
     var s = (state.menu && state.menu.settings) || {};
-    var open = isOpenNow();
+    var st = shopState();
     return '' +
       '<header class="top" id="top">' +
         '<div class="top-brand">' +
@@ -665,7 +751,8 @@ a{color:inherit;text-decoration:none}
           '</div>' +
         '</div>' +
         '<div class="top-spacer"></div>' +
-        '<span class="pill ' + (open ? '' : 'closed') + '"><span class="dot"></span>' + esc(open ? t('open_now') : t('closed_now')) + '</span>' +
+        '<span class="pill ' + (st === 'open' ? '' : st) + '"><span class="dot"></span>' +
+          esc(st === 'open' ? t('open_now') : st === 'closed' ? t('closed_now') : t('hours_unset')) + '</span>' +
         '<button class="lang-btn" data-act="lang">' + (state.lang === 'ar' ? 'EN' : 'ع') + '</button>' +
       '</header>';
   }
@@ -682,7 +769,7 @@ a{color:inherit;text-decoration:none}
           '<p class="hero-desc">' + esc(t('hero_desc')) + '</p>' +
           '<div class="hero-chips">' +
             '<span class="hero-chip">' + icon('bike') + esc(t('chip_delivery')) + '</span>' +
-            '<span class="hero-chip">' + icon('clock') + esc(t('chip_hours')) + '</span>' +
+            '<span class="hero-chip" id="hero-hours">' + icon('clock') + esc(hoursText()) + '</span>' +
             '<span class="hero-chip">' + icon('pin') + esc(s.address || '') + '</span>' +
           '</div>' +
         '</div>' +
@@ -794,7 +881,7 @@ a{color:inherit;text-decoration:none}
       '<div>' + esc(s.address || '') + '</div>' +
       '<div class="foot-row">' +
         (phone ? '<a href="tel:' + esc(phone) + '">' + icon('phone') + esc(t('foot_call')) + '</a>' : '') +
-        '<span style="display:inline-flex;align-items:center;gap:5px">' + icon('clock') + esc(t('foot_hours')) + '</span>' +
+        '<span id="foot-hours" style="display:inline-flex;align-items:center;gap:5px">' + icon('clock') + esc(hoursText()) + '</span>' +
       '</div>' +
       '<div class="foot-brand">' + esc(t('powered')) + '</div>' +
     '</footer>';
@@ -886,11 +973,13 @@ a{color:inherit;text-decoration:none}
     if (f.kind === 'cup') {
       body =
         '<defs><clipPath id="' + id + '"><path d="M26 34 h48 v24 a24 24 0 0 1 -48 0 z"/></clipPath></defs>' +
-        '<ellipse cx="50" cy="90" rx="30" ry="5" fill="rgba(36,24,18,.10)"/>' +
+        '<ellipse cx="50" cy="90" rx="30" ry="5" fill="rgba(0,0,0,.42)"/>' +
         '<g clip-path="url(#' + id + ')">' +
           '<rect class="liq" data-y0="34" data-h0="48" x="26" y="82" width="48" height="0" fill="' + col + '"/>' +
         '</g>' +
         '<path class="vessel" d="M26 34 h48 v24 a24 24 0 0 1 -48 0 z"/>' +
+        '<ellipse cx="50" cy="34" rx="23.5" ry="4" fill="#2B1A12" stroke="#EBCBA0" stroke-width="2.4"/>' +
+        '<ellipse cx="50" cy="34" rx="15" ry="2.2" fill="' + col + '" opacity=".55"/>' +
         '<path class="vessel" d="M74 40 h7 a9 9 0 0 1 0 18 h-7"/>' +
         '<g class="steam"><path d="M40 26 c0 -5 4 -5 4 -10"/><path d="M50 23 c0 -6 4 -6 4 -12"/><path d="M60 26 c0 -5 4 -5 4 -10"/></g>' +
         '<g class="garnish"><circle cx="62" cy="36" r="3.4" fill="#C08A4A"/></g>';
@@ -899,7 +988,7 @@ a{color:inherit;text-decoration:none}
       var straw = f.straw ? '<path d="M62 20 l-6 26" stroke="#C07A3A" stroke-width="4.5" stroke-linecap="round"/>' : '';
       body =
         '<defs><clipPath id="' + id + '"><path d="M31 30 L36 92 q0 5 5 5 h18 q5 0 5 -5 L69 30 z"/></clipPath></defs>' +
-        '<ellipse cx="50" cy="98" rx="24" ry="4" fill="rgba(36,24,18,.10)"/>' +
+        '<ellipse cx="50" cy="98" rx="24" ry="4" fill="rgba(0,0,0,.42)"/>' +
         '<g clip-path="url(#' + id + ')">' +
           '<rect class="liq" data-y0="30" data-h0="67" x="31" y="97" width="38" height="0" fill="' + col + '"/>' +
           '<g class="ice"><rect x="38" y="58" width="12" height="12" rx="2.5" fill="rgba(255,255,255,.65)" stroke="rgba(255,255,255,.9)" stroke-width="1"/>' +
@@ -913,7 +1002,7 @@ a{color:inherit;text-decoration:none}
     } else if (f.kind === 'can') {
       body =
         '<defs><clipPath id="' + id + '"><rect x="36" y="24" width="28" height="62" rx="6"/></clipPath></defs>' +
-        '<ellipse cx="50" cy="90" rx="20" ry="4" fill="rgba(36,24,18,.10)"/>' +
+        '<ellipse cx="50" cy="90" rx="20" ry="4" fill="rgba(0,0,0,.42)"/>' +
         '<g clip-path="url(#' + id + ')"><rect class="liq" data-y0="24" data-h0="62" x="36" y="86" width="28" height="0" fill="' + col + '"/>' +
         '<g class="bub"><circle cx="45" cy="76" r="1.7" fill="rgba(255,255,255,.7)"/><circle cx="55" cy="64" r="1.4" fill="rgba(255,255,255,.6)"/></g></g>' +
         '<rect class="vessel" x="36" y="24" width="28" height="62" rx="6"/>' +
@@ -979,6 +1068,7 @@ a{color:inherit;text-decoration:none}
       var rel = 1 - ((ev.clientY - r.top) / r.height);
       set(Math.max(0.05, Math.min(1, rel * 1.15)));
     }
+    set(opts.auto ? 0 : 0.34);
     root.addEventListener('pointerdown', start);
     root.addEventListener('pointerup', stop);
     root.addEventListener('pointerleave', stop);
@@ -1002,6 +1092,8 @@ a{color:inherit;text-decoration:none}
 
   function supports3D() {
     try {
+      /* ?flat=1 forces the SVG scene, so the fallback can be checked on a real phone */
+      if (/[?&]flat=1/.test(location.search)) return false;
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
       var c = document.createElement('canvas');
       return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
@@ -1017,7 +1109,7 @@ a{color:inherit;text-decoration:none}
   function upgradeTo3D(sceneEl, p) {
     if (!USE_3D || !sceneEl || !supports3D()) return;
     sceneEl.classList.add('loading3d');
-    import('./three-scene.js').then(function (mod) {
+    import('./three-scene.js?h=' + Math.floor(Date.now()/3600000)).then(function (mod) {
       if (!document.body.contains(sceneEl)) return;
       var canvas = document.createElement('canvas');
       canvas.className = 'scene3d';
@@ -1183,7 +1275,8 @@ a{color:inherit;text-decoration:none}
         '<div class="sheet-head"><div class="sheet-title">' + esc(t('your_order')) + ' · ' + n + ' ' + esc(n === 1 ? t('item') : t('items')) + '</div>' +
           '<button class="sheet-close" data-act="closesheet">' + icon('x') + '</button></div>' +
         '<div class="sheet-body">' + body + form + '</div>' +
-        (n ? '<div class="sheet-foot"><button class="btn primary" data-act="place" ' + (state.placing ? 'disabled' : '') + '>' +
+        (n && shopState() === 'closed' ? '<div class="closed-note">' + icon('clock') + '<span>' + esc(t('closed_notice') + hoursText()) + '</span></div>' : '') +
+        (n ? '<div class="sheet-foot"><button class="btn primary" data-act="place" ' + ((state.placing || shopState() === 'closed') ? 'disabled' : '') + '>' +
           (state.placing ? '<span class="spin"></span>' + esc(t('placing')) : icon('check') + esc(t('place')) + ' · <span class="num">' + money(cartTotal()) + '</span>') +
           '</button></div>' : '') +
       '</div></div>';
@@ -1342,6 +1435,7 @@ a{color:inherit;text-decoration:none}
   function place() {
     if (state.placing) return;
     if (!cartCount()) { toast(t('cart_empty_err'), 'err'); return; }
+    if (shopState() === 'closed') { toast(t('closed_toast'), 'err'); return; }
     var f = readForm();
     var bad = false, firstMsg = '';
     markBad('f-name', false); markBad('f-phone', false); markBad('f-addr', false); markBad('f-table', false);
@@ -1414,6 +1508,7 @@ a{color:inherit;text-decoration:none}
     if (c.indexOf('empty_order') >= 0) return t('cart_empty_err');
     if (c.indexOf('too_many_orders') >= 0) return t('too_many');
     if (c.indexOf('product_unavailable') >= 0) return t('product_gone');
+    if (c.indexOf('shop_closed') >= 0) { refreshHours(); return t('closed_toast'); }
     return t('generic_err');
   }
 
@@ -1581,10 +1676,16 @@ a{color:inherit;text-decoration:none}
     document.documentElement.lang = state.lang;
     document.documentElement.dir = dir();
     loadCart();
+    setInterval(refreshHours, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshHours(); });
     var params = new URLSearchParams(location.search);
     if (params.get('table')) { state.tableId = Number(params.get('table')); state.type = 'dine_in'; }
     var cached = cachedMenu();
-    if (cached) { state.menu = cached; }
+    if (cached) {
+      state.menu = cached;
+      /* a cached menu must never claim a shop state; wait for the server */
+      if (cached.hours) cached.hours.is_open = null;
+    }
     paint();
     loadMenu().then(function (d) {
       cacheMenu(d);
