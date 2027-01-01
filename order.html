@@ -69,6 +69,11 @@ a{color:inherit;text-decoration:none}
 }
 .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(47,125,93,.16)}
 .pill.closed .dot{background:var(--red);box-shadow:0 0 0 3px rgba(179,64,47,.15)}
+.pill.unset{color:var(--muted)}
+.pill.unset .dot{background:#b9ac9c;box-shadow:0 0 0 3px rgba(185,172,156,.18)}
+.closed-note{display:flex;gap:8px;align-items:flex-start;margin:0 14px 10px;padding:10px 12px;border-radius:12px;background:rgba(179,64,47,.08);color:#8c3a2b;font-size:12.5px;font-weight:700;line-height:1.5}
+.closed-note svg{flex:0 0 auto;margin-top:2px}
+.btn.primary[disabled]{opacity:.55}
 .lang-btn{padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--white);font-weight:700;font-size:12px;color:var(--ink-2)}
 
 /* ---------- hero ---------- */
@@ -418,6 +423,10 @@ a{color:inherit;text-decoration:none}
   var T = {
     open_now: ['مفتوح دلوقتي', 'Open now'],
     closed_now: ['مقفول دلوقتي', 'Closed now'],
+    hours_unset: ['المواعيد لسه متحددتش', 'Hours not set yet'],
+    hours_tba: ['المواعيد هتتعلن قريباً', 'Opening hours coming soon'],
+    closed_notice: ['بنستقبل الطلبات في مواعيد العمل بس. المواعيد: ', 'We take orders during opening hours only. Hours: '],
+    closed_toast: ['المحل مقفول دلوقتي — بنستقبل الطلبات في مواعيد العمل', 'The shop is closed right now — we take orders during opening hours'],
     hero_kicker: ['قهوة مختصة · بنها', 'Specialty coffee · Banha'],
     hero_desc: ['قهوة محمّصة عندنا، حلويات طازة كل يوم، وتوصيل لحد باب البيت.', 'Coffee roasted in house, pastries baked daily, delivered to your door.'],
     chip_delivery: ['توصيل مجاني داخل بنها', 'Free delivery in Banha'],
@@ -647,14 +656,64 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ---------------- header / hero / toolbar ---------------- */
-  function isOpenNow() {
-    var h = new Date().getHours();
-    return h >= 8 || h < 2;
+  /* shop hours come from settings; null means the admin has not set them yet */
+  function cairoMinutes() {
+    try {
+      var parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(new Date());
+      var hh = 0, mm = 0;
+      parts.forEach(function (p) { if (p.type === 'hour') hh = Number(p.value); if (p.type === 'minute') mm = Number(p.value); });
+      return (hh % 24) * 60 + mm;
+    } catch (e) {
+      var d = new Date(); return d.getHours() * 60 + d.getMinutes();
+    }
+  }
+
+  function minutesOf(hhmm) {
+    if (!hhmm) return null;
+    var p = String(hhmm).split(':');
+    var h = Number(p[0]), m = Number(p[1]);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
+  }
+
+  function shopHours() {
+    var h = (state.menu && state.menu.hours) || {};
+    var o = minutesOf(h.open), c = minutesOf(h.close);
+    if (o === null || c === null) return null;
+    return { o: o, c: c };
+  }
+
+  function shopState() {
+    var h = shopHours();
+    if (!h) return 'unset';
+    var now = cairoMinutes();
+    if (h.o < h.c) return (now >= h.o && now < h.c) ? 'open' : 'closed';
+    return (now >= h.o || now < h.c) ? 'open' : 'closed';
+  }
+
+  function fmtClock(hhmm) {
+    var m = minutesOf(hhmm);
+    if (m === null) return '';
+    var h24 = Math.floor(m / 60), mm = m % 60;
+    var h12 = h24 % 12; if (h12 === 0) h12 = 12;
+    if (state.lang === 'ar') {
+      var ar = ['١٢', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', '١١'];
+      return ar[h12] + (mm ? ':' + (mm < 10 ? '٠' + mm : mm) : '') + ' ' + (h24 < 12 ? 'ص' : 'م');
+    }
+    return h12 + (mm ? ':' + (mm < 10 ? '0' + mm : mm) : '') + (h24 < 12 ? 'am' : 'pm');
+  }
+
+  function hoursText() {
+    var h = (state.menu && state.menu.hours) || {};
+    if (!h.open || !h.close) return t('hours_tba');
+    return (state.lang === 'ar' ? 'يومياً ' : 'Daily ') + fmtClock(h.open) + ' – ' + fmtClock(h.close);
   }
 
   function renderHeader() {
     var s = (state.menu && state.menu.settings) || {};
-    var open = isOpenNow();
+    var st = shopState();
     return '' +
       '<header class="top" id="top">' +
         '<div class="top-brand">' +
@@ -665,7 +724,8 @@ a{color:inherit;text-decoration:none}
           '</div>' +
         '</div>' +
         '<div class="top-spacer"></div>' +
-        '<span class="pill ' + (open ? '' : 'closed') + '"><span class="dot"></span>' + esc(open ? t('open_now') : t('closed_now')) + '</span>' +
+        '<span class="pill ' + (st === 'open' ? '' : st) + '"><span class="dot"></span>' +
+          esc(st === 'open' ? t('open_now') : st === 'closed' ? t('closed_now') : t('hours_unset')) + '</span>' +
         '<button class="lang-btn" data-act="lang">' + (state.lang === 'ar' ? 'EN' : 'ع') + '</button>' +
       '</header>';
   }
@@ -682,7 +742,7 @@ a{color:inherit;text-decoration:none}
           '<p class="hero-desc">' + esc(t('hero_desc')) + '</p>' +
           '<div class="hero-chips">' +
             '<span class="hero-chip">' + icon('bike') + esc(t('chip_delivery')) + '</span>' +
-            '<span class="hero-chip">' + icon('clock') + esc(t('chip_hours')) + '</span>' +
+            '<span class="hero-chip">' + icon('clock') + esc(hoursText()) + '</span>' +
             '<span class="hero-chip">' + icon('pin') + esc(s.address || '') + '</span>' +
           '</div>' +
         '</div>' +
@@ -794,7 +854,7 @@ a{color:inherit;text-decoration:none}
       '<div>' + esc(s.address || '') + '</div>' +
       '<div class="foot-row">' +
         (phone ? '<a href="tel:' + esc(phone) + '">' + icon('phone') + esc(t('foot_call')) + '</a>' : '') +
-        '<span style="display:inline-flex;align-items:center;gap:5px">' + icon('clock') + esc(t('foot_hours')) + '</span>' +
+        '<span style="display:inline-flex;align-items:center;gap:5px">' + icon('clock') + esc(hoursText()) + '</span>' +
       '</div>' +
       '<div class="foot-brand">' + esc(t('powered')) + '</div>' +
     '</footer>';
@@ -1183,7 +1243,8 @@ a{color:inherit;text-decoration:none}
         '<div class="sheet-head"><div class="sheet-title">' + esc(t('your_order')) + ' · ' + n + ' ' + esc(n === 1 ? t('item') : t('items')) + '</div>' +
           '<button class="sheet-close" data-act="closesheet">' + icon('x') + '</button></div>' +
         '<div class="sheet-body">' + body + form + '</div>' +
-        (n ? '<div class="sheet-foot"><button class="btn primary" data-act="place" ' + (state.placing ? 'disabled' : '') + '>' +
+        (n && shopState() === 'closed' ? '<div class="closed-note">' + icon('clock') + '<span>' + esc(t('closed_notice') + hoursText()) + '</span></div>' : '') +
+        (n ? '<div class="sheet-foot"><button class="btn primary" data-act="place" ' + ((state.placing || shopState() === 'closed') ? 'disabled' : '') + '>' +
           (state.placing ? '<span class="spin"></span>' + esc(t('placing')) : icon('check') + esc(t('place')) + ' · <span class="num">' + money(cartTotal()) + '</span>') +
           '</button></div>' : '') +
       '</div></div>';
@@ -1342,6 +1403,7 @@ a{color:inherit;text-decoration:none}
   function place() {
     if (state.placing) return;
     if (!cartCount()) { toast(t('cart_empty_err'), 'err'); return; }
+    if (shopState() === 'closed') { toast(t('closed_toast'), 'err'); return; }
     var f = readForm();
     var bad = false, firstMsg = '';
     markBad('f-name', false); markBad('f-phone', false); markBad('f-addr', false); markBad('f-table', false);
