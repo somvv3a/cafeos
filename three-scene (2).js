@@ -15,6 +15,25 @@ function softCircleTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function backdropTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  const base = g.createLinearGradient(0, 0, 0, 512);
+  base.addColorStop(0, '#3a2418');
+  base.addColorStop(0.45, '#241510');
+  base.addColorStop(1, '#0c0705');
+  g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  const glow = g.createRadialGradient(210, 190, 10, 210, 190, 330);
+  glow.addColorStop(0, 'rgba(214,150,92,.55)');
+  glow.addColorStop(0.55, 'rgba(150,92,48,.18)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, 512, 512);
+  const tex = new THREE.CanvasTexture(c);
+  if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function studioEnvironment(renderer) {
   // painted equirect: warm studio with two soft highlights, so porcelain reflects something
   const c = document.createElement('canvas');
@@ -50,28 +69,32 @@ function studioEnvironment(renderer) {
 }
 
 function latteArtTexture() {
+  // radial rosetta: symmetric, so it sits centred whatever way the surface is rotated
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
   g.clearRect(0, 0, 256, 256);
   g.translate(128, 128);
-  g.fillStyle = 'rgba(252,246,238,.96)';
-  for (let i = 0; i < 5; i++) {
-    const s = 1 - i * 0.13;
+  g.fillStyle = 'rgba(253,248,241,.97)';
+  // outer thin ring of foam
+  g.beginPath();
+  g.arc(0, 0, 92, 0, Math.PI * 2);
+  g.lineWidth = 7;
+  g.strokeStyle = 'rgba(253,248,241,.75)';
+  g.stroke();
+  // petals
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
     g.save();
-    g.translate(0, -50 + i * 24);
-    g.scale(s, s);
+    g.rotate(a);
     g.beginPath();
-    g.moveTo(0, 18);
-    g.bezierCurveTo(-28, -6, -17, -28, 0, -13);
-    g.bezierCurveTo(17, -28, 28, -6, 0, 18);
+    g.ellipse(0, -40, 17, 33, 0, 0, Math.PI * 2);
     g.fill();
     g.restore();
   }
+  // heart core
   g.beginPath();
-  g.moveTo(0, 100);
-  g.quadraticCurveTo(-9, 62, 0, 44);
-  g.quadraticCurveTo(9, 62, 0, 100);
+  g.arc(0, 0, 21, 0, Math.PI * 2);
   g.fill();
   return new THREE.CanvasTexture(c);
 }
@@ -121,36 +144,37 @@ export function createCup(canvas, opts = {}) {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 0.82;
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.useLegacyLights = false;
 
   const scene = new THREE.Scene();
+  scene.background = backdropTexture();
   const env = studioEnvironment(renderer);
   scene.environment = env;
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-  camera.position.set(0, 1.14, 2.42);
-  camera.lookAt(0, 0.40, 0);
+  camera.position.set(0, 1.72, 2.02);
+  camera.lookAt(0, 0.30, 0);
 
   // lights: key, warm fill, rim
-  const key = new THREE.DirectionalLight(0xfff4e2, 3.1);
-  key.position.set(1.5, 2.6, 2.0);
+  const key = new THREE.DirectionalLight(0xffdcb2, 3.6);
+  key.position.set(-2.0, 2.7, 1.9);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xffd9b0, 1.1);
-  fill.position.set(-1.8, 1.0, 1.6);
+  const fill = new THREE.DirectionalLight(0xffcfa4, 0.55);
+  fill.position.set(0.6, 0.9, 2.2);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xffc78a, 2.2);
-  rim.position.set(-1.4, 1.6, -2.2);
+  const rim = new THREE.DirectionalLight(0xa8c4f0, 2.9);
+  rim.position.set(2.3, 1.5, -1.7);
   scene.add(rim);
-  const ambient = new THREE.AmbientLight(0xfff2e2, 0.35);
+  const ambient = new THREE.AmbientLight(0xffeedd, 0.16);
   scene.add(ambient);
 
   const root = new THREE.Group();
   scene.add(root);
 
   const ceramic = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
+    color: 0xfbf6ef,
     roughness: 0.19,
     metalness: 0.0,
     clearcoat: 1.0,
@@ -163,6 +187,69 @@ export function createCup(canvas, opts = {}) {
 
   const cup = new THREE.Mesh(new THREE.LatheGeometry(cupProfile(), 72), ceramic);
   root.add(cup);
+
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc9a86a, metalness: 0.95, roughness: 0.22, envMapIntensity: 1.6
+  });
+  const goldRim = new THREE.Mesh(new THREE.TorusGeometry(0.489, 0.0062, 10, 96), goldMat);
+  goldRim.rotation.x = Math.PI / 2;
+  goldRim.position.y = 0.803;
+  root.add(goldRim);
+
+  // toppings live on the cup, so the cup answers the taps
+  const toppings = new THREE.Group();
+  root.add(toppings);
+  const creamMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfffaf1, roughness: 0.5, metalness: 0, clearcoat: 0.5,
+    clearcoatRoughness: 0.3, sheen: 0.6, sheenColor: new THREE.Color(0xfff2e2)
+  });
+  const caramelMat = new THREE.MeshPhysicalMaterial({
+    color: 0xa9601f, roughness: 0.22, metalness: 0.05, clearcoat: 0.9, clearcoatRoughness: 0.15
+  });
+  const shotMat = new THREE.MeshPhysicalMaterial({
+    color: 0x3a2114, roughness: 0.28, metalness: 0, clearcoat: 0.85
+  });
+
+  function clearToppings() {
+    while (toppings.children.length) {
+      const c = toppings.children.pop();
+      if (c.geometry) c.geometry.dispose();
+    }
+  }
+
+  function buildToppings(names) {
+    clearToppings();
+    const list = (names || []).join(' ');
+    if (/كريمة|كريم|cream|whipped/i.test(list)) {
+      for (let i = 0; i < 4; i++) {
+        const r = 0.198 - i * 0.037;
+        const a = i * 1.15;
+        const s = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), creamMat);
+        s.position.set(Math.cos(a) * 0.032, 0.845 + i * 0.058, Math.sin(a) * 0.032);
+        s.scale.set(1, 0.6, 1);
+        toppings.add(s);
+      }
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), creamMat);
+      tip.position.set(0.012, 1.028, 0.01);
+      tip.scale.set(1, 0.85, 1);
+      toppings.add(tip);
+    }
+    if (/كراميل|caramel|صوص|drizzle/i.test(list)) {
+      for (let i = 0; i < 2; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30 - i * 0.075, 0.017, 8, 64, Math.PI * 1.5), caramelMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.rotation.z = 0.6 + i * 2.1;
+        ring.position.y = 0.812 + i * 0.004;
+        toppings.add(ring);
+      }
+    }
+    if (/شوت|shot/i.test(list)) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.335, 48), shotMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.795;
+      toppings.add(disc);
+    }
+  }
 
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.038, 14, 36, Math.PI * 1.35), ceramic);
   handle.position.set(0.585, 0.47, 0);
@@ -186,7 +273,7 @@ export function createCup(canvas, opts = {}) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d');
     const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-    gr.addColorStop(0, 'rgba(46,28,18,.45)'); gr.addColorStop(1, 'rgba(46,28,18,0)');
+    gr.addColorStop(0, 'rgba(10,6,4,.82)'); gr.addColorStop(0.55, 'rgba(10,6,4,.42)'); gr.addColorStop(1, 'rgba(10,6,4,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
   })();
@@ -198,6 +285,7 @@ export function createCup(canvas, opts = {}) {
   // liquid (lathe so it gets a meniscus lip)
   const liquidMat = new THREE.MeshPhysicalMaterial({
     color: 0x3b2317, roughness: 0.06, metalness: 0.0,
+    emissive: 0x2a160c, emissiveIntensity: 0.28,
     clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.5, side: THREE.DoubleSide
   });
   let liquid = new THREE.Mesh(new THREE.LatheGeometry(liquidProfile(0.5), 64), liquidMat);
@@ -205,14 +293,23 @@ export function createCup(canvas, opts = {}) {
   root.add(liquid);
   let liquidH = 0.5;
 
-  const liquidLight = new THREE.PointLight(0xfff0dc, 0.9, 1.6, 2);
+  const liquidLight = new THREE.PointLight(0xfff0dc, 1.35, 1.8, 2);
   liquidLight.position.set(0, 0.95, 0.35);
   root.add(liquidLight);
+
+  // crema ring at the surface edge
+  const cremaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd9a468, roughness: 0.42, metalness: 0.0, clearcoat: 0.6, envMapIntensity: 1.0, side: THREE.DoubleSide
+  });
+  const crema = new THREE.Mesh(new THREE.RingGeometry(0.345, 0.404, 64), cremaMat);
+  crema.rotation.x = -Math.PI / 2;
+  crema.visible = false;
+  root.add(crema);
 
   // latte art on the surface
   let artTex = latteArtTexture();
   const artMat = new THREE.MeshBasicMaterial({ map: artTex, transparent: true, opacity: 0, depthWrite: false });
-  const art = new THREE.Mesh(new THREE.CircleGeometry(0.33, 44), artMat);
+  const art = new THREE.Mesh(new THREE.CircleGeometry(0.355, 48), artMat);
   art.rotation.x = -Math.PI / 2;
   root.add(art);
 
@@ -227,7 +324,7 @@ export function createCup(canvas, opts = {}) {
   }
   steamGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const steamMat = new THREE.PointsMaterial({
-    map: steamTex, size: 0.24, transparent: true, opacity: 0, depthWrite: false,
+    map: steamTex, size: 0.30, transparent: true, opacity: 0, depthWrite: false,
     blending: THREE.AdditiveBlending, color: 0xfff3e2
   });
   const steam = new THREE.Points(steamGeo, steamMat);
@@ -252,9 +349,9 @@ export function createCup(canvas, opts = {}) {
   // beans behind
   const beanGeo = new THREE.SphereGeometry(0.07, 12, 10);
   beanGeo.scale(1, 0.66, 1.3);
-  const beanMat = new THREE.MeshStandardMaterial({ color: 0x3a2317, roughness: 0.62, metalness: 0.02 });
+  const beanMat = new THREE.MeshStandardMaterial({ color: 0x2a1a11, roughness: 0.55, metalness: 0.05 });
   const beans = [];
-  for (let i = 0; i < (opts.beans === false ? 0 : 8); i++) {
+  for (let i = 0; i < (opts.beans === true ? 4 : 0); i++) {
     const b = new THREE.Mesh(beanGeo, beanMat);
     b.position.set((Math.random() - 0.5) * 2.4, 0.15 + Math.random() * 1.4, -1.0 - Math.random() * 1.2);
     b.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
@@ -281,6 +378,8 @@ export function createCup(canvas, opts = {}) {
     liquid.position.y = 0.075;
     art.position.y = 0.075 + h + 0.004;
     art.visible = level > 0.12;
+    crema.position.y = 0.075 + h + 0.003;
+    crema.visible = level > 0.12;
   }
 
   function splash(n) {
@@ -337,7 +436,7 @@ export function createCup(canvas, opts = {}) {
       d.mesh.position.z += d.vz * dt;
     }
 
-    steamMat.opacity += ((level > 0.25 ? 0.45 : 0) - steamMat.opacity) * Math.min(1, dt * 3);
+    steamMat.opacity += ((level > 0.25 ? 0.62 : 0) - steamMat.opacity) * Math.min(1, dt * 3);
     if (steamMat.opacity > 0.01) {
       const arr = steamGeo.attributes.position.array;
       for (let i = 0; i < steamCount; i++) {
@@ -381,8 +480,11 @@ export function createCup(canvas, opts = {}) {
   return {
     setDrink({ color, streamColor, art }) {
       liquidMat.color.set(color || '#3b2317');
+      liquidMat.emissive.set(color || '#3b2317');
+      liquidMat.emissiveIntensity = 0.28;
       streamMat.color.set(streamColor || color || '#4a2c1a');
       dropMat.color.set(color || '#6b4423');
+      cremaMat.color.set(color || '#d9a468').lerp(new THREE.Color(0xffe0b8), 0.45);
       if (art) { artTex.dispose(); artTex = latteArtTexture(); artMat.map = artTex; artMat.needsUpdate = true; }
       artOn = !!art;
     },
@@ -392,6 +494,12 @@ export function createCup(canvas, opts = {}) {
       setTimeout(() => { pouring = false; }, ms);
     },
     setLevel(v) { targetLevel = Math.max(0, Math.min(1, v)); },
+    setSize(k) {
+      const v = Math.max(0.7, Math.min(1.35, Number(k) || 1));
+      root.scale.setScalar(v);
+      if (shadow) shadow.scale.setScalar(v);
+    },
+    setToppings(names) { buildToppings(names); },
     reset() { targetLevel = 0; artOn = false; },
     spin(on) { autoRotate = !!on; },
     dispose() {
