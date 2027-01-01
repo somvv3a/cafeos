@@ -105,13 +105,13 @@ function liquidProfile(h) {
   const v = (r, y) => new THREE.Vector2(r, y);
   return [
     v(0.0001, 0),
-    v(0.30, 0),
-    v(0.352, 0.02),
-    v(0.398, 0.08),
-    v(0.435, 0.22),
-    v(0.452, 0.34),
-    v(0.452, Math.max(0.05, h - 0.012)),
-    v(0.446, Math.max(0.06, h))     // slight inward meniscus lip
+    v(0.27, 0),
+    v(0.315, 0.02),
+    v(0.355, 0.08),
+    v(0.392, 0.22),
+    v(0.412, 0.34),
+    v(0.412, Math.max(0.05, h - 0.012)),
+    v(0.404, Math.max(0.06, h))     // slight inward meniscus lip
   ];
 }
 
@@ -130,7 +130,7 @@ export function createCup(canvas, opts = {}) {
   scene.environment = env;
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-  camera.position.set(0, 1.02, 2.45);
+  camera.position.set(0, 1.14, 2.42);
   camera.lookAt(0, 0.40, 0);
 
   // lights: key, warm fill, rim
@@ -276,7 +276,7 @@ export function createCup(canvas, opts = {}) {
   }
 
   function applyLevel() {
-    const h = Math.max(0.02, level * 0.62);
+    const h = Math.max(0.02, level * 0.78);
     rebuildLiquid(h);
     liquid.position.y = 0.075;
     art.position.y = 0.075 + h + 0.004;
@@ -287,7 +287,7 @@ export function createCup(canvas, opts = {}) {
     for (let i = 0; i < n; i++) {
       const d = drops[i % drops.length];
       d.mesh.visible = true;
-      d.mesh.position.set((Math.random() - 0.5) * 0.1, 0.09 + level * 0.62, (Math.random() - 0.5) * 0.1);
+      d.mesh.position.set((Math.random() - 0.5) * 0.1, 0.09 + level * 0.78, (Math.random() - 0.5) * 0.1);
       d.vx = (Math.random() - 0.5) * 1.0;
       d.vy = 0.9 + Math.random() * 1.0;
       d.vz = (Math.random() - 0.5) * 1.0;
@@ -317,7 +317,7 @@ export function createCup(canvas, opts = {}) {
     }
 
     if (pouring) {
-      const top = 1.5, bottom = 0.09 + level * 0.62;
+      const top = 1.5, bottom = 0.09 + level * 0.78;
       const len = Math.max(0.06, top - bottom);
       stream.visible = true;
       stream.scale.y = len;
@@ -345,7 +345,7 @@ export function createCup(canvas, opts = {}) {
         s.t += dt * s.s * 0.5;
         if (s.t > 1) { s.t = 0; s.a = Math.random() * Math.PI * 2; s.r = 0.05 + Math.random() * 0.2; }
         arr[i * 3] = Math.cos(s.a + s.t * 2) * s.r + Math.sin(t * 1.3 + i) * 0.04;
-        arr[i * 3 + 1] = 0.09 + level * 0.62 + s.t * 1.1;
+        arr[i * 3 + 1] = 0.09 + level * 0.78 + s.t * 1.1;
         arr[i * 3 + 2] = Math.sin(s.a + s.t * 2) * s.r;
       }
       steamGeo.attributes.position.needsUpdate = true;
