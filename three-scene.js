@@ -74,23 +74,23 @@ function latteArtTexture() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, 256, 256);
   g.translate(128, 128);
-  g.fillStyle = 'rgba(252,246,238,.96)';
-  for (let i = 0; i < 5; i++) {
-    const s = 1 - i * 0.13;
+  g.fillStyle = 'rgba(253,248,241,.97)';
+  for (let i = 0; i < 6; i++) {
+    const sc = 1 - i * 0.11;
     g.save();
-    g.translate(0, -50 + i * 24);
-    g.scale(s, s);
+    g.translate(0, -58 + i * 21);
+    g.scale(sc, sc);
     g.beginPath();
-    g.moveTo(0, 18);
-    g.bezierCurveTo(-28, -6, -17, -28, 0, -13);
-    g.bezierCurveTo(17, -28, 28, -6, 0, 18);
+    g.moveTo(0, 20);
+    g.bezierCurveTo(-34, -8, -20, -34, 0, -16);
+    g.bezierCurveTo(20, -34, 34, -8, 0, 20);
     g.fill();
     g.restore();
   }
   g.beginPath();
-  g.moveTo(0, 100);
-  g.quadraticCurveTo(-9, 62, 0, 44);
-  g.quadraticCurveTo(9, 62, 0, 100);
+  g.moveTo(0, 108);
+  g.quadraticCurveTo(-11, 66, 0, 46);
+  g.quadraticCurveTo(11, 66, 0, 108);
   g.fill();
   return new THREE.CanvasTexture(c);
 }
@@ -184,6 +184,14 @@ export function createCup(canvas, opts = {}) {
   const cup = new THREE.Mesh(new THREE.LatheGeometry(cupProfile(), 72), ceramic);
   root.add(cup);
 
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc9a86a, metalness: 0.95, roughness: 0.22, envMapIntensity: 1.6
+  });
+  const goldRim = new THREE.Mesh(new THREE.TorusGeometry(0.489, 0.0062, 10, 96), goldMat);
+  goldRim.rotation.x = Math.PI / 2;
+  goldRim.position.y = 0.803;
+  root.add(goldRim);
+
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.038, 14, 36, Math.PI * 1.35), ceramic);
   handle.position.set(0.585, 0.47, 0);
   handle.rotation.z = -0.5;
@@ -242,7 +250,7 @@ export function createCup(canvas, opts = {}) {
   // latte art on the surface
   let artTex = latteArtTexture();
   const artMat = new THREE.MeshBasicMaterial({ map: artTex, transparent: true, opacity: 0, depthWrite: false });
-  const art = new THREE.Mesh(new THREE.CircleGeometry(0.33, 44), artMat);
+  const art = new THREE.Mesh(new THREE.CircleGeometry(0.355, 48), artMat);
   art.rotation.x = -Math.PI / 2;
   root.add(art);
 
@@ -257,7 +265,7 @@ export function createCup(canvas, opts = {}) {
   }
   steamGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const steamMat = new THREE.PointsMaterial({
-    map: steamTex, size: 0.24, transparent: true, opacity: 0, depthWrite: false,
+    map: steamTex, size: 0.30, transparent: true, opacity: 0, depthWrite: false,
     blending: THREE.AdditiveBlending, color: 0xfff3e2
   });
   const steam = new THREE.Points(steamGeo, steamMat);
@@ -284,7 +292,7 @@ export function createCup(canvas, opts = {}) {
   beanGeo.scale(1, 0.66, 1.3);
   const beanMat = new THREE.MeshStandardMaterial({ color: 0x2a1a11, roughness: 0.55, metalness: 0.05 });
   const beans = [];
-  for (let i = 0; i < (opts.beans === false ? 0 : 5); i++) {
+  for (let i = 0; i < (opts.beans === true ? 4 : 0); i++) {
     const b = new THREE.Mesh(beanGeo, beanMat);
     b.position.set((Math.random() - 0.5) * 2.4, 0.15 + Math.random() * 1.4, -1.0 - Math.random() * 1.2);
     b.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
@@ -369,7 +377,7 @@ export function createCup(canvas, opts = {}) {
       d.mesh.position.z += d.vz * dt;
     }
 
-    steamMat.opacity += ((level > 0.25 ? 0.45 : 0) - steamMat.opacity) * Math.min(1, dt * 3);
+    steamMat.opacity += ((level > 0.25 ? 0.62 : 0) - steamMat.opacity) * Math.min(1, dt * 3);
     if (steamMat.opacity > 0.01) {
       const arr = steamGeo.attributes.position.array;
       for (let i = 0; i < steamCount; i++) {
