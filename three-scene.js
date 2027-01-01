@@ -105,13 +105,13 @@ function liquidProfile(h) {
   const v = (r, y) => new THREE.Vector2(r, y);
   return [
     v(0.0001, 0),
-    v(0.30, 0),
-    v(0.352, 0.02),
-    v(0.398, 0.08),
-    v(0.435, 0.22),
-    v(0.452, 0.34),
-    v(0.452, Math.max(0.05, h - 0.012)),
-    v(0.446, Math.max(0.06, h))     // slight inward meniscus lip
+    v(0.27, 0),
+    v(0.315, 0.02),
+    v(0.355, 0.08),
+    v(0.392, 0.22),
+    v(0.412, 0.34),
+    v(0.412, Math.max(0.05, h - 0.012)),
+    v(0.404, Math.max(0.06, h))     // slight inward meniscus lip
   ];
 }
 
